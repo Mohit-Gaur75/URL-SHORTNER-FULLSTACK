@@ -81,6 +81,38 @@ exports.deleteAccount = async (req, res) => {
   res.status(204).end();
 };
 
+exports.requestVerification = async (req, res) => {
+  const result = await authService.requestEmailVerification(req.user._id);
+  res.json(result);
+};
+
+exports.verifyEmail = async (req, res) => {
+  const { token } = req.validated.body;
+  const result = await authService.verifyEmail(token);
+  logAudit({ user: result.user, action: "EMAIL_VERIFIED", req });
+  res.json(result);
+};
+
+exports.forgotPassword = async (req, res) => {
+  const { email } = req.validated.body;
+  const result = await authService.requestPasswordReset(email);
+  if (result.user) {
+    logAudit({ user: result.user, action: "PASSWORD_RESET_REQUESTED", req });
+  }
+  res.json({
+    sent: true,
+    message: "If an account exists for that email, a password reset link has been sent.",
+  });
+};
+
+exports.resetPassword = async (req, res) => {
+  const { token, newPassword } = req.validated.body;
+  const result = await authService.resetPassword(token, newPassword);
+  logAudit({ user: result.user, action: "PASSWORD_RESET_COMPLETED", req });
+  clearRefreshCookie(res);
+  res.json({ reset: true, message: "Password has been reset. Please sign in with your new password." });
+};
+
 exports.getAuditLogs = async (req, res) => {
   const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);

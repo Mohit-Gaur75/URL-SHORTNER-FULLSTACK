@@ -30,3 +30,15 @@ export const deleteAccount = async (payload) => {
 
 export const fetchAuditLogs = async (params = {}) =>
   (await http.get("/auth/audit", { params })).data;
+
+export const requestEmailVerification = async () =>
+  (await http.post("/auth/request-verification")).data;
+
+export const verifyEmailToken = async (token) =>
+  (await http.post("/auth/verify-email", { token })).data;
+
+export const forgotPassword = async (email) =>
+  (await http.post("/auth/forgot-password", { email })).data;
+
+export const resetPassword = async ({ token, newPassword }) =>
+  (await http.post("/auth/reset-password", { token, newPassword })).data;

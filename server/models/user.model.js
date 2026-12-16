@@ -22,7 +22,8 @@ const userSchema = new mongoose.Schema(
     },
    
     role: { type: String, enum: ROLES, default: "USER" },
-    
+    emailVerified: { type: Boolean, default: false },
+    emailVerifiedAt: { type: Date, default: null },
     tokenVersion: { type: Number, default: 0 },
   },
   { timestamps: true }

@@ -8,6 +8,9 @@ const {
   updateProfileBody,
   changePasswordBody,
   deleteAccountBody,
+  tokenBody,
+  forgotPasswordBody,
+  resetPasswordBody,
 } = require("../validators/auth.validator");
 const { createApiKeyBody, idParams } = require("../validators/apiKey.validator");
 const validate = require("../middleware/validate");
@@ -31,6 +34,10 @@ router.get("/me", authenticate, controller.getMe);
 router.patch("/profile", authenticate, validate({ body: updateProfileBody }), controller.updateProfile);
 router.post("/change-password", authenticate, requireCsrfHeader, validate({ body: changePasswordBody }), controller.changePassword);
 router.delete("/account", authenticate, requireCsrfHeader, validate({ body: deleteAccountBody }), controller.deleteAccount);
+router.post("/request-verification", authenticate, limits.passwordReset, controller.requestVerification);
+router.post("/verify-email", validate({ body: tokenBody }), controller.verifyEmail);
+router.post("/forgot-password", limits.passwordReset, validate({ body: forgotPasswordBody }), controller.forgotPassword);
+router.post("/reset-password", limits.passwordReset, validate({ body: resetPasswordBody }), controller.resetPassword);
 router.get("/audit", authenticate, controller.getAuditLogs);
 
 // Personal Access Tokens / API Keys

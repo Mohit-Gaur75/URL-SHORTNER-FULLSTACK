@@ -75,9 +75,14 @@ export default function Login() {
           </div>
 
           <div className="form-group">
-            <label className="form-label" htmlFor="password">
-              Password
-            </label>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+              <label className="form-label" htmlFor="password" style={{ marginBottom: 0 }}>
+                Password
+              </label>
+              <Link to="/forgot-password" className="auth-link" style={{ fontSize: "0.825rem" }}>
+                Forgot password?
+              </Link>
+            </div>
             <div className="input-password-wrapper">
               <input
                 id="password"

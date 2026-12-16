@@ -107,6 +107,12 @@ if (!Number.isInteger(linkHealthCheckIntervalMinutes) || linkHealthCheckInterval
   process.exit(1);
 }
 
+const emailProvider = (process.env.EMAIL_PROVIDER || "log").toLowerCase();
+if (!["log", "resend", "webhook"].includes(emailProvider)) {
+  console.error("❌ EMAIL_PROVIDER must be log, resend, or webhook");
+  process.exit(1);
+}
+
 
 
 module.exports = Object.freeze({
@@ -135,4 +141,10 @@ module.exports = Object.freeze({
   clickFlushIntervalSeconds,
   linkHealthCheckIntervalMinutes,
   metricsToken: process.env.METRICS_TOKEN || null,
+  emailProvider,
+  emailFrom: process.env.EMAIL_FROM || "no-reply@shortlink.local",
+  resendApiKey: process.env.RESEND_API_KEY || null,
+  emailWebhookUrl: process.env.EMAIL_WEBHOOK_URL || null,
+  emailVerificationTtlHours: Number(process.env.EMAIL_VERIFICATION_TTL_HOURS) || 24,
+  passwordResetTtlMinutes: Number(process.env.PASSWORD_RESET_TTL_MINUTES) || 30,
 });

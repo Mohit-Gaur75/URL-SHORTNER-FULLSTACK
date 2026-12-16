@@ -71,4 +71,35 @@ const deleteAccountBody = z.strictObject(
   { error: bodyTypeError }
 );
 
-module.exports = { registerBody, loginBody, updateProfileBody, changePasswordBody, deleteAccountBody };
+const tokenBody = z.strictObject(
+  {
+    token: z.string({ error: "Token is required" }).trim().min(16, "Invalid token").max(256, "Invalid token"),
+  },
+  { error: bodyTypeError }
+);
+
+const forgotPasswordBody = z.strictObject(
+  {
+    email: loginEmail,
+  },
+  { error: bodyTypeError }
+);
+
+const resetPasswordBody = z.strictObject(
+  {
+    token: z.string({ error: "Token is required" }).trim().min(16, "Invalid token").max(256, "Invalid token"),
+    newPassword: registerPassword,
+  },
+  { error: bodyTypeError }
+);
+
+module.exports = {
+  registerBody,
+  loginBody,
+  updateProfileBody,
+  changePasswordBody,
+  deleteAccountBody,
+  tokenBody,
+  forgotPasswordBody,
+  resetPasswordBody,
+};

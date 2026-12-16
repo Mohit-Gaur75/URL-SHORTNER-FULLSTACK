@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { updateProfile, changePassword, logoutEverywhere, deleteAccount, fetchAuditLogs } from "../api/auth";
+import { updateProfile, changePassword, logoutEverywhere, deleteAccount, fetchAuditLogs, requestEmailVerification } from "../api/auth";
 import { listApiKeys, createApiKey, revokeApiKey } from "../api/apiKeys";
 import { listWebhooks, createWebhook, updateWebhook, deleteWebhook, testWebhook } from "../api/webhooks";
 import Modal from "../components/Modal";
@@ -14,6 +14,7 @@ export default function SettingsPage() {
   // Profile Form state
   const [name, setName] = useState(user?.name || "");
   const [profileSaving, setProfileSaving] = useState(false);
+  const [sendingVerification, setSendingVerification] = useState(false);
 
   // Password Form state
   const [currentPassword, setCurrentPassword] = useState("");
@@ -326,6 +327,18 @@ export default function SettingsPage() {
     }
   };
 
+  const handleResendVerification = async () => {
+    setSendingVerification(true);
+    try {
+      const res = await requestEmailVerification();
+      showSuccess(res.alreadyVerified ? "Email is already verified." : "Verification email sent!");
+    } catch (err) {
+      showError(err.message || "Could not send verification email.");
+    } finally {
+      setSendingVerification(false);
+    }
+  };
+
   const handleCopyApiSnippet = () => {
     const snippet = `curl -X POST http://localhost:5000/api/urls \\
   -H "Content-Type: application/json" \\
@@ -378,10 +391,32 @@ export default function SettingsPage() {
             <div style={{ fontSize: "0.9rem", color: "var(--text-secondary)", marginTop: "2px" }}>
               {user?.email}
             </div>
-            <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+            <div style={{ display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap", alignItems: "center" }}>
               <span className="badge badge-active" style={{ textTransform: "uppercase", fontSize: "0.75rem" }}>
                 Role: {user?.role || "USER"}
               </span>
+              <span
+                className="badge"
+                style={{
+                  fontSize: "0.75rem",
+                  background: user?.emailVerified ? "rgba(16, 185, 129, 0.15)" : "rgba(245, 158, 11, 0.15)",
+                  color: user?.emailVerified ? "#34d399" : "#fbbf24",
+                  border: user?.emailVerified ? "1px solid rgba(16, 185, 129, 0.35)" : "1px solid rgba(245, 158, 11, 0.35)",
+                }}
+              >
+                {user?.emailVerified ? "Email Verified" : "Email Unverified"}
+              </span>
+              {!user?.emailVerified && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleResendVerification}
+                  disabled={sendingVerification}
+                  style={{ fontSize: "0.72rem", padding: "3px 8px" }}
+                >
+                  {sendingVerification ? "Sending..." : "Verify Email"}
+                </button>
+              )}
               <span className="badge" style={{ background: "rgba(168, 85, 247, 0.15)", color: "#c084fc", border: "1px solid rgba(168, 85, 247, 0.3)", fontSize: "0.75rem" }}>
                 ID: {user?.id || user?._id || "—"}
               </span>
