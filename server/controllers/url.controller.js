@@ -117,6 +117,23 @@ exports.bulkCreateUrls = async (req, res) => {
   });
 };
 
+exports.bulkActionUrls = async (req, res) => {
+  const { ids, action } = req.validated.body;
+  const summary = await urlService.bulkActionUrlsFor(req.user, { ids, action });
+
+  if (req.user) {
+    logAudit({
+      user: req.user,
+      action: "URL_BULK_UPDATE",
+      resourceType: "url",
+      details: summary,
+      req,
+    });
+  }
+
+  res.json(summary);
+};
+
 exports.listUrls = async (req, res) => {
   const { items, page, limit, total, totalPages } = await urlService.listUrlsFor(req.user, req.validated.query);
   res.json({

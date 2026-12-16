@@ -787,9 +787,44 @@ async function bulkCreateShortUrls({ items, userId }) {
   return results;
 }
 
+const BULK_ACTION_UPDATES = {
+  archive: { isArchived: true },
+  unarchive: { isArchived: false },
+  enable: { status: "active", expiredWebhookSentAt: null },
+  disable: { status: "disabled" },
+  restore: { status: "active", isArchived: false, expiredWebhookSentAt: null },
+  delete: { status: "deleted" },
+};
+
+async function bulkActionUrlsFor(actor, { ids, action }) {
+  const $set = BULK_ACTION_UPDATES[action];
+  const filter =
+    action === "restore"
+      ? { _id: { $in: ids } }
+      : { _id: { $in: ids }, status: { $in: MANAGEABLE_STATUSES } };
+  if (actor.role !== "ADMIN") filter.user = actor._id;
+
+  const targets = await Url.find(filter, { _id: 1, shortCode: 1 }).lean();
+  if (targets.length === 0) {
+    return { action, requested: ids.length, matched: 0, updated: 0 };
+  }
+
+  const targetIds = targets.map((t) => t._id);
+  const result = await Url.updateMany({ _id: { $in: targetIds } }, { $set });
+  await Promise.all(targets.map((t) => linkCache.invalidate(t.shortCode)));
+
+  return {
+    action,
+    requested: ids.length,
+    matched: targets.length,
+    updated: result?.modifiedCount ?? targets.length,
+  };
+}
+
 module.exports = {
   createShortUrl,
   bulkCreateShortUrls,
+  bulkActionUrlsFor,
   resolveShortCode,
   verifyLinkPassword,
   getUrlFor,

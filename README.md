@@ -122,7 +122,7 @@ URL-SHORTNER-FULLSTACK/
 │   ├── jobs/                   # BullMQ queue processors and schedulers
 │   ├── utils/                  # Cryptography, tokens, errors, graceful shutdown
 │   ├── validators/             # Request payload schemas
-│   ├── tests/                  # 179 automated unit, integration, and E2E tests
+│   ├── tests/                  # 182 automated unit, integration, and E2E tests
 │   ├── Dockerfile              # Node 22 slim image with dumb-init & non-root user
 │   ├── app.js                  # Express app setup and middleware pipeline
 │   ├── server.js               # HTTP server entry point with shutdown handler
@@ -255,16 +255,18 @@ Create a `.env` file in `server/` (or configure in `docker-compose.yml`):
 - `GET/POST /api/auth/api-keys`, `DELETE /api/auth/api-keys/:id`: Manage personal access tokens (`slk_live_`) accepted via `Authorization: Bearer` or `x-api-key`.
 - `POST /api/urls/:id/health`: Trigger an SSRF-safe destination health check on demand.
 - `POST /api/urls/verify-password/:code`: Verify passcode for password-protected links (enforces expiry, click caps, and targeting rules).
+- `POST /api/urls/bulk/action`: Atomic bulk link action endpoint (`archive`, `unarchive`, `enable`, `disable`, `restore`, `delete`) for up to 50 IDs with cache invalidation and `URL_BULK_UPDATE` audit logging.
 - `GET /api/admin/overview`, `GET /api/admin/audit`: Admin-only platform metrics and paginated cross-tenant audit logs.
 
 ---
 
 ## Automated Test Suite
 
-The platform includes 179 automated tests executed via the native Node.js test runner (`node:test`):
+The platform includes **182 backend tests** and **7 frontend tests** executed via the native Node.js test runner (`node:test`):
 
 ```powershell
 npm --prefix server test
+npm --prefix client test
 ```
 
 Test coverage includes:

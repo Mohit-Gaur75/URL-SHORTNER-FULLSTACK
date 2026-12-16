@@ -1,16 +1,28 @@
-export function downloadCsv(filename, headers, rows) {
-  const escapeCell = (val) => {
-    if (val === null || val === undefined) return '""';
-    const str = String(val).replace(/"/g, '""');
-    return `"${str}"`;
-  };
+const FORMULA_PREFIX_REGEX = /^[=+\-@\t\r]/;
 
-  const csvContent = [
-    headers.map(escapeCell).join(","),
-    ...rows.map((row) => row.map(escapeCell).join(",")),
+/**
+ * Escapes a single CSV cell per RFC 4180 and neutralizes spreadsheet formula
+ * injection when string values begin with =, +, -, @, tab, or CR.
+ */
+export function escapeCsvCell(val) {
+  if (val === null || val === undefined) return '""';
+  const raw = String(val);
+  const safe =
+    typeof val === "string" && (FORMULA_PREFIX_REGEX.test(raw) || FORMULA_PREFIX_REGEX.test(raw.trimStart()))
+      ? `'${raw}`
+      : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function buildCsvContent(headers, rows) {
+  return [
+    headers.map(escapeCsvCell).join(","),
+    ...rows.map((row) => row.map(escapeCsvCell).join(",")),
   ].join("\r\n");
+}
 
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+function triggerDownload(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -21,15 +33,10 @@ export function downloadCsv(filename, headers, rows) {
   URL.revokeObjectURL(url);
 }
 
+export function downloadCsv(filename, headers, rows) {
+  triggerDownload(filename, buildCsvContent(headers, rows), "text/csv;charset=utf-8;");
+}
+
 export function downloadJson(filename, data) {
-  const jsonContent = JSON.stringify(data, null, 2);
-  const blob = new Blob([jsonContent], { type: "application/json;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  triggerDownload(filename, JSON.stringify(data, null, 2), "application/json;charset=utf-8;");
 }

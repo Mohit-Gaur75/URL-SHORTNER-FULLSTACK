@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import Modal from "./Modal";
 import CopyButton from "./CopyButton";
 import { checkLinkHealth } from "../api/urls";
+import { getLinkStatusLabel } from "../utils/linkStatus";
 
 export default function LinkDetailsModal({
   link,
@@ -27,16 +28,7 @@ export default function LinkDetailsModal({
   const origin = window.location.origin;
   const shortUrl = currentLink.shortUrl || `${origin}/${currentLink.shortCode}`;
 
-  const isExpired = Boolean(currentLink.isExpired);
-  const statusLabel = currentLink.status === "deleted"
-    ? "Deleted"
-    : currentLink.isArchived
-    ? "Archived"
-    : isExpired
-    ? "Expired"
-    : currentLink.status === "disabled"
-    ? "Disabled"
-    : "Active";
+  const statusLabel = getLinkStatusLabel(currentLink);
 
   const statusBadgeClass =
     statusLabel === "Active"

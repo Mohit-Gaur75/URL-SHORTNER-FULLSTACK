@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useLinks } from "../hooks/useLinks";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
-import { deleteUrl, updateUrl, restoreUrl } from "../api/urls";
+import { deleteUrl, updateUrl, restoreUrl, bulkActionUrls } from "../api/urls";
 import { useToast } from "../context/ToastContext";
 import { downloadCsv } from "../utils/exportCsv";
 import LinksTable from "../components/LinksTable";
@@ -143,68 +143,33 @@ export default function LinksPage() {
     }
   };
 
-  const handleBulkArchive = async (archive) => {
+  const runBulkAction = async (action, label) => {
     setBatchBusy(true);
     try {
-      await Promise.allSettled(selectedIds.map((id) => updateUrl(id, { isArchived: archive })));
-      showSuccess(`Successfully ${archive ? "archived" : "unarchived"} ${selectedIds.length} links`);
+      const res = await bulkActionUrls(selectedIds, action);
+      const count = res?.updated ?? res?.matched ?? selectedIds.length;
+      showSuccess(`${label} ${count} ${count === 1 ? "link" : "links"}`);
       setSelectedIds([]);
       reload();
     } catch (err) {
-      showError(err.message || "Failed to update links");
+      showError(err.message || "Failed to update selected links");
     } finally {
       setBatchBusy(false);
     }
   };
 
-  const handleBulkStatus = async (status) => {
-    setBatchBusy(true);
-    try {
-      await Promise.allSettled(selectedIds.map((id) => updateUrl(id, { status })));
-      showSuccess(`Successfully set ${selectedIds.length} links to ${status}`);
-      setSelectedIds([]);
-      reload();
-    } catch (err) {
-      showError(err.message || "Failed to update links");
-    } finally {
-      setBatchBusy(false);
-    }
-  };
+  const handleBulkArchive = (archive) =>
+    runBulkAction(archive ? "archive" : "unarchive", archive ? "Archived" : "Unarchived");
 
-  const handleBulkDelete = async () => {
+  const handleBulkStatus = (status) =>
+    runBulkAction(status === "active" ? "enable" : "disable", status === "active" ? "Enabled" : "Disabled");
+
+  const handleBulkDelete = () => {
     if (!window.confirm(`Are you sure you want to permanently delete ${selectedIds.length} links? Codes will remain reserved.`)) return;
-    setBatchBusy(true);
-    try {
-      const results = await Promise.allSettled(selectedIds.map((id) => deleteUrl(id)));
-      const failed = results.filter((r) => r.status === "rejected").length;
-      const succeeded = results.length - failed;
-      if (succeeded > 0) showSuccess(`Successfully deleted ${succeeded} ${succeeded === 1 ? "link" : "links"}`);
-      if (failed > 0) showError(`Failed to delete ${failed} ${failed === 1 ? "link" : "links"}`);
-      setSelectedIds([]);
-      reload();
-    } catch (err) {
-      showError(err.message || "Failed to delete links");
-    } finally {
-      setBatchBusy(false);
-    }
+    return runBulkAction("delete", "Deleted");
   };
 
-  const handleBulkRestore = async () => {
-    setBatchBusy(true);
-    try {
-      const results = await Promise.allSettled(selectedIds.map((id) => restoreUrl(id)));
-      const failed = results.filter((r) => r.status === "rejected").length;
-      const succeeded = results.length - failed;
-      if (succeeded > 0) showSuccess(`Successfully restored ${succeeded} ${succeeded === 1 ? "link" : "links"}`);
-      if (failed > 0) showError(`Failed to restore ${failed} ${failed === 1 ? "link" : "links"}`);
-      setSelectedIds([]);
-      reload();
-    } catch (err) {
-      showError(err.message || "Failed to restore links");
-    } finally {
-      setBatchBusy(false);
-    }
-  };
+  const handleBulkRestore = () => runBulkAction("restore", "Restored");
 
   const handleExportSelected = () => {
     if (!data?.items) return;

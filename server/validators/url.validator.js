@@ -1,7 +1,7 @@
 const { z } = require("zod");
 const env = require("../config/env");
 const { isValidCode, isReserved } = require("../utils/shortCode");
-const { isoDate, bodyTypeError, paginationQuery } = require("./common");
+const { isoDate, bodyTypeError, paginationQuery, objectId } = require("./common");
 
 const OWN_HOST = new URL(env.baseUrl).host;
 
@@ -211,4 +211,27 @@ const bulkCreateUrlBody = z.strictObject(
   { error: bodyTypeError }
 );
 
-module.exports = { createUrlBody, updateUrlBody, listUrlsQuery, bulkCreateUrlBody, verifyPasswordBody };
+const BULK_ACTIONS = ["archive", "unarchive", "enable", "disable", "restore", "delete"];
+
+const bulkActionBody = z.strictObject(
+  {
+    ids: z.preprocess(
+      (val) => (Array.isArray(val) ? Array.from(new Set(val)) : val),
+      z.array(objectId).min(1, "Select at least one link").max(50, "You can update at most 50 links at once")
+    ),
+    action: z.enum(BULK_ACTIONS, {
+      error: `action must be one of: ${BULK_ACTIONS.join(", ")}`,
+    }),
+  },
+  { error: bodyTypeError }
+);
+
+module.exports = {
+  createUrlBody,
+  updateUrlBody,
+  listUrlsQuery,
+  bulkCreateUrlBody,
+  bulkActionBody,
+  BULK_ACTIONS,
+  verifyPasswordBody,
+};

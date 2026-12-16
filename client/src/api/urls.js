@@ -34,6 +34,11 @@ export const bulkCreateUrls = async (urls) => {
   return data;
 };
 
+export const bulkActionUrls = async (ids, action) => {
+  const { data } = await http.post("/urls/bulk/action", { ids, action });
+  return data;
+};
+
 export const getUrl = async (id) => {
   const { data } = await http.get(`/urls/${id}`);
   return data;

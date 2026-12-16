@@ -81,6 +81,10 @@ jobs:
         working-directory: client
         run: npm run lint
 
+      - name: Run Frontend Unit Tests
+        working-directory: client
+        run: npm test
+
       - name: Compile Production Single Page Application
         working-directory: client
         env:

@@ -1,4 +1,5 @@
 import CopyButton from "./CopyButton";
+import { getLinkDisplayStatus, formatExpirySummary } from "../utils/linkStatus";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
@@ -6,45 +7,28 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
 });
 
-const displayStatus = (link) =>
-  link.status === "deleted"
-    ? "deleted"
-    : link.isArchived
-    ? "archived"
-    : link.status === "disabled"
-    ? "disabled"
-    : link.isExpired
-    ? "expired"
-    : "active";
-
 function renderExpiration(link, status) {
-  if (!link.expiresAt) {
+  const summary = formatExpirySummary(link, status);
+  if (summary.label === "Lifetime") {
     return <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block", marginTop: "4px" }}>Lifetime</span>;
   }
-  const expiryTime = new Date(link.expiresAt).getTime();
-  const diffMs = expiryTime - Date.now();
-
-  if (diffMs <= 0 || status === "expired") {
+  if (summary.label === "Expired" && summary.date) {
     return (
       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px" }}>
-        Expired {dateFormat.format(new Date(link.expiresAt))}
+        Expired {dateFormat.format(summary.date)}
       </div>
     );
   }
-
-  const hoursLeft = Math.floor(diffMs / (1000 * 60 * 60));
-  if (hoursLeft < 24) {
+  if (summary.tone === "warning") {
     return (
       <div style={{ fontSize: "0.75rem", color: "#fbbf24", fontWeight: 600, marginTop: "4px" }}>
-        ⏳ {hoursLeft}h left
+        ⏳ {summary.label}
       </div>
     );
   }
-
-  const daysLeft = Math.floor(diffMs / (1000 * 60 * 60 * 24));
   return (
     <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px" }}>
-      Expires in {daysLeft}d
+      {summary.label}
     </div>
   );
 }
@@ -158,7 +142,7 @@ export default function LinksTable({
         </thead>
         <tbody>
           {links.map((link) => {
-            const status = displayStatus(link);
+            const status = getLinkDisplayStatus(link);
             const busy = busyId === link.id;
             const isSelected = selectedIds.includes(link.id);
 
