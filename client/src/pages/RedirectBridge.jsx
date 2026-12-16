@@ -15,52 +15,66 @@ export default function RedirectBridge() {
     if (!code) return;
     const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
-    // Detect if this link has 410 Gone / 404 Not Found / 403 Password Required
+    const controller = new AbortController();
+
+    // Use HEAD to probe 403/404/410 status without incrementing the click counter.
+    // Only the final browser navigation to the server's 302 redirect counts a click.
     fetch(`${apiUrl}/${encodeURIComponent(code)}`, {
-      method: "GET",
-      redirect: "manual", // Prevent browser from hiding redirect errors
+      method: "HEAD",
+      redirect: "manual",
+      signal: controller.signal,
     })
-      .then(async (res) => {
-        // Standard 302 Found redirect
-        if (res.status === 302 || res.type === "opaqueredirect") {
+      .then((res) => {
+        if (controller.signal.aborted) return;
+
+        // Standard 302 Found redirect (opaque on cross-origin with redirect: "manual")
+        if (res.status === 302 || res.type === "opaqueredirect" || res.ok) {
           window.location.replace(`${apiUrl}/${encodeURIComponent(code)}`);
           return;
         }
 
-        if (!res.ok) {
-          try {
-            const data = await res.json();
-            setErrorInfo({
-              status: res.status,
-              code: data?.error?.code || (res.status === 410 ? "LINK_EXPIRED" : "URL_NOT_FOUND"),
-              message: data?.error?.message || (res.status === 410 ? "This link has expired" : "Link not found"),
-            });
-          } catch {
-            setErrorInfo({
-              status: res.status,
-              code: res.status === 410 ? "LINK_EXPIRED" : "URL_NOT_FOUND",
-              message: res.status === 410 ? "This link has expired" : "Link not found",
-            });
-          }
-          return;
-        }
+        const headerCode = res.headers.get("X-Error-Code");
+        const fallbackCode =
+          res.status === 403
+            ? "PASSWORD_REQUIRED"
+            : res.status === 410
+            ? "LINK_EXPIRED"
+            : res.status === 429
+            ? "RATE_LIMITED"
+            : "URL_NOT_FOUND";
+        const codeValue = headerCode || fallbackCode;
 
-        // If 200 OK or followed
-        window.location.replace(`${apiUrl}/${encodeURIComponent(code)}`);
+        const messageByCode = {
+          PASSWORD_REQUIRED: "This link is password-protected",
+          LINK_EXPIRED: "This link has expired",
+          LINK_DELETED: "This link has been deleted",
+          LINK_DISABLED: "This link is currently disabled",
+          RATE_LIMITED: "Too many requests. Please try again shortly.",
+          URL_NOT_FOUND: "Link not found",
+        };
+
+        setErrorInfo({
+          status: res.status,
+          code: codeValue,
+          message: messageByCode[codeValue] || "Unable to open this link",
+        });
       })
-      .catch(() => {
+      .catch((err) => {
+        if (err?.name === "AbortError") return;
         // Fallback directly to server redirect
         window.location.replace(`${apiUrl}/${encodeURIComponent(code)}`);
       });
+
+    return () => controller.abort();
   }, [code]);
 
   const handleUnlockSubmit = async (e) => {
     e.preventDefault();
-    if (!password.trim()) return;
+    if (!password) return;
     setUnlocking(true);
     setUnlockError("");
     try {
-      const res = await verifyLinkPassword(code, password.trim());
+      const res = await verifyLinkPassword(code, password);
       if (res?.redirectUrl) {
         window.location.replace(res.redirectUrl);
       }
@@ -72,8 +86,9 @@ export default function RedirectBridge() {
 
   if (errorInfo) {
     const isPasswordRequired = errorInfo.code === "PASSWORD_REQUIRED";
-    const isExpired = errorInfo.status === 410 || errorInfo.code === "LINK_EXPIRED";
+    const isExpired = errorInfo.status === 410 && errorInfo.code !== "LINK_DELETED";
     const isDeleted = errorInfo.code === "LINK_DELETED";
+    const isRateLimited = errorInfo.status === 429 || errorInfo.code === "RATE_LIMITED";
 
     // Password Challenge Card
     if (isPasswordRequired) {
@@ -175,7 +190,7 @@ export default function RedirectBridge() {
                 type="submit"
                 className="btn btn-primary"
                 style={{ width: "100%", justifyContent: "center" }}
-                disabled={unlocking || !password.trim()}
+                disabled={unlocking || !password}
               >
                 {unlocking ? "Verifying & Unlocking..." : "Unlock Destination ↗"}
               </button>
@@ -247,6 +262,8 @@ export default function RedirectBridge() {
               ? "This Short Link Has Expired"
               : isDeleted
               ? "This Link Has Been Deleted"
+              : isRateLimited
+              ? "Too Many Requests"
               : "Short Link Not Found"}
           </h1>
 
@@ -260,6 +277,8 @@ export default function RedirectBridge() {
           >
             {isExpired
               ? "The creator set an expiration window or maximum click quota on this link that has now passed."
+              : isRateLimited
+              ? errorInfo.message
               : "The short link you are trying to visit does not exist, was disabled, or was removed by its owner."}
           </p>
 

@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { getAdminOverview } from "../api/admin";
+import { getAdminOverview, getAdminAuditLogs } from "../api/admin";
 import { useToast } from "../context/ToastContext";
 
 export default function AdminPage() {
@@ -12,6 +12,29 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
+
+  const [auditData, setAuditData] = useState(null);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState("");
+  const [auditPage, setAuditPage] = useState(1);
+
+  const fetchAuditLogs = useCallback(
+    async (page = 1) => {
+      if (user?.role !== "ADMIN") return;
+      setAuditLoading(true);
+      setAuditError("");
+      try {
+        const data = await getAdminAuditLogs({ page, limit: 15 });
+        setAuditData(data);
+        setAuditPage(page);
+      } catch (err) {
+        setAuditError(err.message || "Failed to load platform audit logs");
+      } finally {
+        setAuditLoading(false);
+      }
+    },
+    [user?.role]
+  );
 
   const fetchOverview = useCallback(async () => {
     if (user?.role !== "ADMIN") {
@@ -35,7 +58,8 @@ export default function AdminPage() {
 
   useEffect(() => {
     fetchOverview();
-  }, [fetchOverview]);
+    fetchAuditLogs(1);
+  }, [fetchOverview, fetchAuditLogs]);
 
   // Non-admin guard view
   if (user && user.role !== "ADMIN") {
@@ -160,6 +184,7 @@ export default function AdminPage() {
             className="btn btn-secondary btn-sm"
             onClick={() => {
               fetchOverview();
+              fetchAuditLogs(auditPage);
               showSuccess("Admin metrics refreshed");
             }}
             disabled={loading}
@@ -449,6 +474,158 @@ export default function AdminPage() {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Platform Audit Logs */}
+      <div className="dashboard-card" style={{ marginBottom: "32px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "18px" }}>
+          <div>
+            <h2 style={{ fontSize: "1.15rem", fontWeight: 700, margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "#10b981" }}>
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              Platform Audit Logs
+            </h2>
+            <p style={{ margin: "4px 0 0", fontSize: "0.825rem", color: "var(--text-muted)" }}>
+              Cross-tenant security and mutation activity across all accounts.
+            </p>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            {auditData && (
+              <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                {auditData.total.toLocaleString()} {auditData.total === 1 ? "event" : "events"}
+              </span>
+            )}
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => fetchAuditLogs(auditPage)}
+              disabled={auditLoading}
+            >
+              {auditLoading ? "Loading..." : "Refresh Logs"}
+            </button>
+          </div>
+        </div>
+
+        {auditError && (
+          <div className="alert-error" role="alert" style={{ marginBottom: "16px" }}>
+            <span>{auditError}</span>
+          </div>
+        )}
+
+        {auditLoading && !auditData ? (
+          <div className="skeleton" aria-busy="true">
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="skeleton-row" style={{ height: "40px", marginBottom: "8px" }} />
+            ))}
+          </div>
+        ) : auditData?.items?.length > 0 ? (
+          <>
+            <div className="table-wrap">
+              <table className="modern-table">
+                <thead>
+                  <tr>
+                    <th>Action</th>
+                    <th>Actor</th>
+                    <th>Resource</th>
+                    <th>IP</th>
+                    <th>Details</th>
+                    <th style={{ textAlign: "right" }}>Timestamp</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {auditData.items.map((entry) => {
+                    const detailsText =
+                      entry.details && Object.keys(entry.details).length > 0
+                        ? JSON.stringify(entry.details)
+                        : "—";
+                    return (
+                      <tr key={entry.id}>
+                        <td>
+                          <span
+                            style={{
+                              fontSize: "0.7rem",
+                              padding: "2px 8px",
+                              borderRadius: "9999px",
+                              fontWeight: 700,
+                              fontFamily: "var(--font-mono)",
+                              background: "rgba(59, 130, 246, 0.14)",
+                              color: "#60a5fa",
+                              border: "1px solid rgba(59, 130, 246, 0.25)",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {entry.action}
+                          </span>
+                        </td>
+                        <td style={{ fontSize: "0.825rem", color: "var(--text-primary)" }}>
+                          {entry.user ? (
+                            <span title={entry.user.email}>{entry.user.name || entry.user.email}</span>
+                          ) : (
+                            <span style={{ color: "var(--text-muted)" }}>System / Deleted</span>
+                          )}
+                        </td>
+                        <td style={{ fontSize: "0.8rem", fontFamily: "var(--font-mono)", color: "var(--text-secondary)" }}>
+                          {entry.resourceType ? `${entry.resourceType}${entry.resourceId ? `:${entry.resourceId.slice(-6)}` : ""}` : "—"}
+                        </td>
+                        <td style={{ fontSize: "0.8rem", fontFamily: "var(--font-mono)", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                          {entry.ip || "—"}
+                        </td>
+                        <td
+                          title={detailsText}
+                          style={{
+                            maxWidth: "240px",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            fontSize: "0.78rem",
+                            fontFamily: "var(--font-mono)",
+                            color: "var(--text-secondary)",
+                          }}
+                        >
+                          {detailsText}
+                        </td>
+                        <td style={{ textAlign: "right", fontSize: "0.8rem", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                          {new Date(entry.createdAt).toLocaleString()}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {auditData.totalPages > 1 && (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "14px", gap: "12px", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "0.825rem", color: "var(--text-muted)" }}>
+                  Page <strong>{auditData.page}</strong> of <strong>{auditData.totalPages}</strong>
+                </span>
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={auditLoading || auditData.page <= 1}
+                    onClick={() => fetchAuditLogs(auditData.page - 1)}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={auditLoading || auditData.page >= auditData.totalPages}
+                    onClick={() => fetchAuditLogs(auditData.page + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="dashboard-state" style={{ padding: "32px 16px" }}>
+            <p className="state-desc">No platform audit events recorded yet.</p>
+          </div>
+        )}
       </div>
 
       {/* System Infrastructure Controls Banner */}

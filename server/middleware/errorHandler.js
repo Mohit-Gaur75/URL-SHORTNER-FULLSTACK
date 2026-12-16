@@ -25,6 +25,10 @@ module.exports = (err, req, res, next) => {
   const normalized = normalizeError(err);
   logError(req, normalized, err);
 
+  if (normalized.code) {
+    res.set("X-Error-Code", normalized.code);
+  }
+
   res.status(normalized.statusCode).json({
     success: false,
     error: {

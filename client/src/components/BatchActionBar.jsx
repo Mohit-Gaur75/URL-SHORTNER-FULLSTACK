@@ -5,6 +5,7 @@ export default function BatchActionBar({
   onBulkUnarchive,
   onBulkEnable,
   onBulkDisable,
+  onBulkRestore,
   onBulkDelete,
   onExportSelected,
   busy,
@@ -99,6 +100,17 @@ export default function BatchActionBar({
             style={{ fontSize: "0.8rem", padding: "5px 10px" }}
           >
             ⏸️ Disable
+          </button>
+        )}
+        {onBulkRestore && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={busy}
+            onClick={onBulkRestore}
+            style={{ fontSize: "0.8rem", padding: "5px 10px" }}
+          >
+            ↩️ Restore Selected
           </button>
         )}
         {onExportSelected && (

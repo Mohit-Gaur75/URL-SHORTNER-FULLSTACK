@@ -1,5 +1,7 @@
 const User = require("../models/user.model");
 const Url = require("../models/url.model");
+const ApiKey = require("../models/apiKey.model");
+const Webhook = require("../models/webhook.model");
 const linkCache = require("./linkCache.service");
 const password = require("../utils/password");
 const tokens = require("../utils/tokens");
@@ -107,13 +109,15 @@ async function deleteAccount(userId, currentPassword) {
   await sessions.endAllSessions(userId);
 
   // Invalidate any active cache keys for the user's URLs before soft-deleting
-  const userUrls = await Url.find({ user: userId, status: { $ne: "deleted" } }, { shortCode: 1 });
-  for (const url of userUrls) {
-    await linkCache.invalidate(url.shortCode);
-  }
+  const userUrls = await Url.find({ user: userId, status: { $ne: "deleted" } }, { shortCode: 1 }).lean();
+  await Promise.all(userUrls.map((url) => linkCache.invalidate(url.shortCode)));
 
-  // Soft-delete user's links
-  await Url.updateMany({ user: userId }, { $set: { status: "deleted" } });
+  // Soft-delete user's links and remove associated API keys and webhooks
+  await Promise.all([
+    Url.updateMany({ user: userId }, { $set: { status: "deleted" } }),
+    ApiKey.deleteMany({ user: userId }),
+    Webhook.deleteMany({ user: userId }),
+  ]);
 
   // Delete user document
   await User.findByIdAndDelete(userId);

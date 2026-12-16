@@ -20,7 +20,14 @@ function warn(operation, err) {
 /**
  * Retrieves a cached link by short code.
  * @param {string} code
- * @returns {Promise<{ originalUrl: string, id: string | null } | null>}
+ * @returns {Promise<{
+ *   originalUrl: string,
+ *   id: string | null,
+ *   ownerId: string | null,
+ *   metaTitle: string | null,
+ *   metaDescription: string | null,
+ *   metaImage: string | null
+ * } | null>}
  */
 async function get(code) {
   const redis = getRedis();
@@ -29,12 +36,19 @@ async function get(code) {
     const raw = await redis.get(keyFor(code));
     if (raw === null) return null;
 
-    const { u, e, id } = JSON.parse(raw);
+    const { u, e, id, o, mt, md, mi } = JSON.parse(raw);
 
     // Safeguard: if server clock slightly drifts, never redirect via an expired link
-    if (e !== null && e <= Date.now()) return null;
+    if (e != null && e <= Date.now()) return null;
 
-    return { originalUrl: u, id: id ?? null };
+    return {
+      originalUrl: u,
+      id: id ?? null,
+      ownerId: o ?? null,
+      metaTitle: mt ?? null,
+      metaDescription: md ?? null,
+      metaImage: mi ?? null,
+    };
   } catch (err) {
     warn("get", err);
     return null;
@@ -47,8 +61,9 @@ async function get(code) {
  * @param {string} originalUrl
  * @param {Date | string | null} expiresAt
  * @param {string | null} id
+ * @param {{ ownerId?: string | null, metaTitle?: string | null, metaDescription?: string | null, metaImage?: string | null }} [extra]
  */
-async function set(code, originalUrl, expiresAt = null, id = null) {
+async function set(code, originalUrl, expiresAt = null, id = null, extra = {}) {
   const redis = getRedis();
   if (!redis) return;
   try {
@@ -60,13 +75,17 @@ async function set(code, originalUrl, expiresAt = null, id = null) {
       ttl = Math.min(ttl, secondsLeft);
     }
 
-    const value = JSON.stringify({
+    const payload = {
       u: originalUrl,
       id: id ? String(id) : null,
       e: expiresAt ? new Date(expiresAt).getTime() : null,
-    });
+    };
+    if (extra?.ownerId) payload.o = String(extra.ownerId);
+    if (extra?.metaTitle) payload.mt = extra.metaTitle;
+    if (extra?.metaDescription) payload.md = extra.metaDescription;
+    if (extra?.metaImage) payload.mi = extra.metaImage;
 
-    await redis.set(keyFor(code), value, "EX", ttl);
+    await redis.set(keyFor(code), JSON.stringify(payload), "EX", ttl);
   } catch (err) {
     warn("set", err);
   }

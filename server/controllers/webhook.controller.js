@@ -10,10 +10,13 @@ exports.createWebhook = async (req, res) => {
     events,
   });
 
-  await logAudit(req.user._id, "WEBHOOK_CREATED", {
-    webhookId: webhook._id,
-    url: webhook.url,
-    events: webhook.events,
+  logAudit({
+    user: req.user,
+    action: "WEBHOOK_CREATED",
+    resourceType: "webhook",
+    resourceId: webhook._id,
+    details: { url: webhook.url, events: webhook.events },
+    req,
   });
 
   res.status(201).json({
@@ -53,9 +56,13 @@ exports.getWebhook = async (req, res) => {
 exports.updateWebhook = async (req, res) => {
   const webhook = await webhookService.updateWebhook(req.user._id, req.params.id, req.validated.body);
 
-  await logAudit(req.user._id, "WEBHOOK_UPDATED", {
-    webhookId: webhook._id,
-    changes: req.validated.body,
+  logAudit({
+    user: req.user,
+    action: "WEBHOOK_UPDATED",
+    resourceType: "webhook",
+    resourceId: webhook._id,
+    details: req.validated.body,
+    req,
   });
 
   res.json({
@@ -76,8 +83,12 @@ exports.updateWebhook = async (req, res) => {
 exports.deleteWebhook = async (req, res) => {
   await webhookService.deleteWebhook(req.user._id, req.params.id);
 
-  await logAudit(req.user._id, "WEBHOOK_DELETED", {
-    webhookId: req.params.id,
+  logAudit({
+    user: req.user,
+    action: "WEBHOOK_DELETED",
+    resourceType: "webhook",
+    resourceId: req.params.id,
+    req,
   });
 
   res.status(204).send();
@@ -85,5 +96,17 @@ exports.deleteWebhook = async (req, res) => {
 
 exports.testWebhook = async (req, res) => {
   const result = await webhookService.testWebhook(req.user._id, req.params.id);
+  logAudit({
+    user: req.user,
+    action: "WEBHOOK_TESTED",
+    resourceType: "webhook",
+    resourceId: req.params.id,
+    details: {
+      success: result.delivery.success,
+      statusCode: result.delivery.statusCode,
+      latencyMs: result.delivery.latencyMs,
+    },
+    req,
+  });
   res.json(result);
 };

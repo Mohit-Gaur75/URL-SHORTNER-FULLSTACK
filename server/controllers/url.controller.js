@@ -281,8 +281,3 @@ exports.verifyPassword = async (req, res) => {
   res.json(result);
 };
 
-exports.checkHealth = async (req, res) => {
-  const link = await linkHealthService.checkLinkHealthFor(req.user, req.params.id);
-  res.json(toUrlResponse(link));
-};
-

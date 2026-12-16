@@ -21,6 +21,7 @@ const STATUS_TABS = [
   ["disabled", "Disabled"],
   ["expired", "Expired"],
   ["archived", "Archived"],
+  ["deleted", "Deleted"],
 ];
 
 const SORT_OPTIONS = [
@@ -170,12 +171,32 @@ export default function LinksPage() {
     if (!window.confirm(`Are you sure you want to permanently delete ${selectedIds.length} links? Codes will remain reserved.`)) return;
     setBatchBusy(true);
     try {
-      await Promise.allSettled(selectedIds.map((id) => deleteUrl(id)));
-      showSuccess(`Successfully deleted ${selectedIds.length} links`);
+      const results = await Promise.allSettled(selectedIds.map((id) => deleteUrl(id)));
+      const failed = results.filter((r) => r.status === "rejected").length;
+      const succeeded = results.length - failed;
+      if (succeeded > 0) showSuccess(`Successfully deleted ${succeeded} ${succeeded === 1 ? "link" : "links"}`);
+      if (failed > 0) showError(`Failed to delete ${failed} ${failed === 1 ? "link" : "links"}`);
       setSelectedIds([]);
       reload();
     } catch (err) {
       showError(err.message || "Failed to delete links");
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  const handleBulkRestore = async () => {
+    setBatchBusy(true);
+    try {
+      const results = await Promise.allSettled(selectedIds.map((id) => restoreUrl(id)));
+      const failed = results.filter((r) => r.status === "rejected").length;
+      const succeeded = results.length - failed;
+      if (succeeded > 0) showSuccess(`Successfully restored ${succeeded} ${succeeded === 1 ? "link" : "links"}`);
+      if (failed > 0) showError(`Failed to restore ${failed} ${failed === 1 ? "link" : "links"}`);
+      setSelectedIds([]);
+      reload();
+    } catch (err) {
+      showError(err.message || "Failed to restore links");
     } finally {
       setBatchBusy(false);
     }
@@ -501,11 +522,12 @@ export default function LinksPage() {
               selectedCount={selectedIds.length}
               busy={batchBusy}
               onClearSelection={() => setSelectedIds([])}
-              onBulkArchive={() => handleBulkArchive(true)}
-              onBulkUnarchive={() => handleBulkArchive(false)}
-              onBulkEnable={() => handleBulkStatus("active")}
-              onBulkDisable={() => handleBulkStatus("disabled")}
-              onBulkDelete={handleBulkDelete}
+              onBulkArchive={query.status === "deleted" ? undefined : () => handleBulkArchive(true)}
+              onBulkUnarchive={query.status === "deleted" ? undefined : () => handleBulkArchive(false)}
+              onBulkEnable={query.status === "deleted" ? undefined : () => handleBulkStatus("active")}
+              onBulkDisable={query.status === "deleted" ? undefined : () => handleBulkStatus("disabled")}
+              onBulkRestore={query.status === "deleted" ? handleBulkRestore : undefined}
+              onBulkDelete={query.status === "deleted" ? undefined : handleBulkDelete}
               onExportSelected={handleExportSelected}
             />
             <div className="table-footer">

@@ -169,50 +169,112 @@ function whyUnavailable(link, now) {
   return new NotFoundError("URL not found", "URL_NOT_FOUND");
 }
 
+function populateMetaContext(context, source) {
+  if (context?.meta && source) {
+    context.meta.title = source.metaTitle ?? null;
+    context.meta.description = source.metaDescription ?? null;
+    context.meta.image = source.metaImage ?? null;
+  }
+}
+
+function isLinkExpired(link, now) {
+  return (
+    (link.status === "active" || link.status == null) &&
+    ((link.expiresAt && new Date(link.expiresAt) <= now) ||
+      (link.maxClicks != null && link.clicks >= link.maxClicks))
+  );
+}
+
+function dispatchClickWebhooks(ownerId, { linkId, shortCode, originalUrl, timestamp, clicks = 0, maxClicks = null }) {
+  if (!ownerId) return;
+  webhookService.dispatchWebhookEvent(ownerId, "link.clicked", {
+    linkId,
+    shortCode,
+    originalUrl,
+    timestamp,
+  });
+  if (maxClicks != null && clicks + 1 >= maxClicks) {
+    webhookService.dispatchWebhookEvent(ownerId, "link.quota_reached", {
+      linkId,
+      shortCode,
+      originalUrl,
+      maxClicks,
+    });
+  }
+}
+
+function dispatchExpiredWebhook(existing, code) {
+  if (!existing?.user) return;
+  webhookService.dispatchWebhookEvent(existing.user, "link.expired", {
+    linkId: existing._id,
+    shortCode: code,
+    originalUrl: existing.originalUrl,
+    expiresAt: existing.expiresAt,
+    clicks: existing.clicks,
+    maxClicks: existing.maxClicks,
+  });
+}
+
 // The slow path: a lookup found no live link (404 vs 410 distinction)
 async function explainUnavailable(code, now) {
   const existing = await Url.findOne(
     { shortCode: code },
-    { status: 1, expiresAt: 1, clicks: 1, maxClicks: 1, expiredRedirectUrl: 1, originalUrl: 1, user: 1, _id: 1 },
+    {
+      status: 1,
+      expiresAt: 1,
+      clicks: 1,
+      maxClicks: 1,
+      expiredRedirectUrl: 1,
+      originalUrl: 1,
+      user: 1,
+      _id: 1,
+      isPasswordProtected: 1,
+      passwordHash: 1,
+      metaTitle: 1,
+      metaDescription: 1,
+      metaImage: 1,
+      targetingRules: 1,
+    },
     { lean: true }
   );
 
-  if (existing && existing.user) {
-    const isExpired =
-      (existing.status === "active" || existing.status == null) &&
-      ((existing.expiresAt && existing.expiresAt <= now) ||
-        (existing.maxClicks != null && existing.clicks >= existing.maxClicks));
-    if (isExpired) {
-      webhookService.dispatchWebhookEvent(existing.user, "link.expired", {
-        linkId: existing._id,
-        shortCode: code,
-        originalUrl: existing.originalUrl,
-        expiresAt: existing.expiresAt,
-        clicks: existing.clicks,
-        maxClicks: existing.maxClicks,
-      });
-    }
+  if (existing && isLinkExpired(existing, now)) {
+    dispatchExpiredWebhook(existing, code);
   }
 
   return whyUnavailable(existing, now);
 }
 
 // Fallback path when Redis is disabled: query MongoDB and increment click in ONE atomic operation
+// for unprotected links, while never counting clicks on password-protected links before verification.
 async function resolveFromDatabase(code, { countClick = true, context = null } = {}) {
   const now = new Date();
-  const filter = liveLinkFilter(code, now);
+  const baseFilter = liveLinkFilter(code, now);
+  const projection = {
+    originalUrl: 1,
+    _id: 1,
+    user: 1,
+    clicks: 1,
+    maxClicks: 1,
+    isPasswordProtected: 1,
+    passwordHash: 1,
+    metaTitle: 1,
+    metaDescription: 1,
+    metaImage: 1,
+    targetingRules: 1,
+  };
 
   const link = countClick
     ? await Url.findOneAndUpdate(
-        filter,
+        { ...baseFilter, isPasswordProtected: { $ne: true } },
         { $inc: { clicks: 1 }, $set: { lastClickedAt: now } },
         {
-          projection: { originalUrl: 1, _id: 1, user: 1, clicks: 1, maxClicks: 1, isPasswordProtected: 1, passwordHash: 1, targetingRules: 1 },
+          projection,
           timestamps: false,
           lean: true,
         }
       )
-    : await Url.findOne(filter, { originalUrl: 1, _id: 0, user: 1, clicks: 1, maxClicks: 1, isPasswordProtected: 1, passwordHash: 1, targetingRules: 1 }, { lean: true });
+    : await Url.findOne(baseFilter, { ...projection, _id: 0 }, { lean: true });
 
   if (link) {
     if (link.isPasswordProtected) {
@@ -223,28 +285,88 @@ async function resolveFromDatabase(code, { countClick = true, context = null } =
         throw new AppError(403, "PASSWORD_REQUIRED", "This link is password-protected");
       }
     }
+    populateMetaContext(context, link);
     const targetUrl = matchTargetingRule(link.targetingRules, context) || link.originalUrl;
     if (countClick && context) recordClick(link._id, context);
-    if (countClick && link.user) {
-      webhookService.dispatchWebhookEvent(link.user, "link.clicked", {
+    if (countClick) {
+      dispatchClickWebhooks(link.user, {
         linkId: link._id,
         shortCode: code,
         originalUrl: targetUrl,
         timestamp: now,
+        clicks: link.clicks,
+        maxClicks: link.maxClicks,
       });
-      if (link.maxClicks != null && (link.clicks + 1) >= link.maxClicks) {
-        webhookService.dispatchWebhookEvent(link.user, "link.quota_reached", {
-          linkId: link._id,
-          shortCode: code,
-          originalUrl: targetUrl,
-          maxClicks: link.maxClicks,
-        });
-      }
     }
     return targetUrl;
   }
 
-  const result = await explainUnavailable(code, now);
+  // Slow path: either unavailable OR password-protected (skipped from atomic increment above)
+  const existing = await Url.findOne(
+    { shortCode: code },
+    {
+      status: 1,
+      expiresAt: 1,
+      clicks: 1,
+      maxClicks: 1,
+      expiredRedirectUrl: 1,
+      originalUrl: 1,
+      user: 1,
+      _id: 1,
+      isPasswordProtected: 1,
+      passwordHash: 1,
+      metaTitle: 1,
+      metaDescription: 1,
+      metaImage: 1,
+      targetingRules: 1,
+    },
+    { lean: true }
+  );
+
+  if (existing && (existing.status === "active" || existing.status == null) && existing.isPasswordProtected) {
+    if (!context?.password) {
+      throw new AppError(403, "PASSWORD_REQUIRED", "This link is password-protected");
+    }
+    const ok = await verifyPassword(context.password, existing.passwordHash);
+    if (!ok) throw new AppError(403, "PASSWORD_REQUIRED", "Incorrect password for this link");
+
+    if (isLinkExpired(existing, now)) {
+      dispatchExpiredWebhook(existing, code);
+      const unavailable = whyUnavailable(existing, now);
+      if (unavailable?.redirect) return unavailable.redirect;
+      throw unavailable;
+    }
+
+    const targetUrl = matchTargetingRule(existing.targetingRules, context) || existing.originalUrl;
+    if (countClick) {
+      const updated = await Url.findOneAndUpdate(
+        baseFilter,
+        { $inc: { clicks: 1 }, $set: { lastClickedAt: now } },
+        { projection: { _id: 1, clicks: 1 }, timestamps: false, lean: true }
+      );
+      if (!updated) {
+        const result = await explainUnavailable(code, now);
+        if (result && result.redirect) return result.redirect;
+        throw result;
+      }
+      if (context) recordClick(existing._id, context);
+      dispatchClickWebhooks(existing.user, {
+        linkId: existing._id,
+        shortCode: code,
+        originalUrl: targetUrl,
+        timestamp: now,
+        clicks: updated.clicks,
+        maxClicks: existing.maxClicks,
+      });
+    }
+    populateMetaContext(context, existing);
+    return targetUrl;
+  }
+
+  if (existing && isLinkExpired(existing, now)) {
+    dispatchExpiredWebhook(existing, code);
+  }
+  const result = whyUnavailable(existing, now);
   if (result && result.redirect) return result.redirect;
   throw result;
 }
@@ -339,7 +461,10 @@ async function resolveShortCode(code, { countClick = true, context = null } = {}
   if (cached) {
     // If the cached link has a click cap or is password protected, fallback to database resolution
     if (cached.maxClicks == null && !cached.isPasswordProtected) {
-      if (countClick) countClickInBackground(code, cached.id, context);
+      populateMetaContext(context, cached);
+      if (countClick) {
+        countClickInBackground(code, cached.id, context, cached.ownerId ?? null, cached.originalUrl);
+      }
       return cached.originalUrl;
     }
   }
@@ -355,16 +480,17 @@ async function resolveShortCode(code, { countClick = true, context = null } = {}
         throw new AppError(403, "PASSWORD_REQUIRED", "This link is password-protected");
       }
     }
-    if (context?.meta) {
-      context.meta.title = link.metaTitle;
-      context.meta.description = link.metaDescription;
-      context.meta.image = link.metaImage;
-    }
+    populateMetaContext(context, link);
     const hasRules = Array.isArray(link.targetingRules) && link.targetingRules.length > 0;
     const targetUrl = matchTargetingRule(link.targetingRules, context) || link.originalUrl;
 
     if (link.maxClicks == null && !link.isPasswordProtected && !hasRules) {
-      linkCache.set(code, link.originalUrl, link.expiresAt, link._id); // non-blocking cache write
+      linkCache.set(code, link.originalUrl, link.expiresAt, link._id, {
+        ownerId: link.user,
+        metaTitle: link.metaTitle,
+        metaDescription: link.metaDescription,
+        metaImage: link.metaImage,
+      }); // non-blocking cache write
     }
     if (countClick) {
       countClickInBackground(code, link._id, context, link.user, targetUrl, link.clicks, link.maxClicks);
@@ -382,14 +508,25 @@ async function verifyLinkPassword(code, password, { context = null } = {}) {
   if (!codes.isValidCode(code)) throw new NotFoundError("URL not found", "URL_NOT_FOUND");
   const now = new Date();
   const link = await Url.findOne(
-    { shortCode: code, status: { $in: ["active", null] } },
-    { originalUrl: 1, _id: 1, isPasswordProtected: 1, passwordHash: 1, expiresAt: 1, maxClicks: 1, clicks: 1 }
-  ).lean();
+    { shortCode: code },
+    {
+      originalUrl: 1,
+      _id: 1,
+      user: 1,
+      status: 1,
+      isPasswordProtected: 1,
+      passwordHash: 1,
+      expiresAt: 1,
+      maxClicks: 1,
+      clicks: 1,
+      expiredRedirectUrl: 1,
+      targetingRules: 1,
+    },
+    { lean: true }
+  );
 
-  if (!link) {
-    const unavailable = await explainUnavailable(code, now);
-    if (unavailable?.redirect) return { success: true, redirectUrl: unavailable.redirect };
-    throw unavailable;
+  if (!link || (link.status !== "active" && link.status != null)) {
+    throw whyUnavailable(link, now);
   }
 
   if (link.isPasswordProtected && link.passwordHash) {
@@ -399,8 +536,40 @@ async function verifyLinkPassword(code, password, { context = null } = {}) {
     }
   }
 
-  countClickInBackground(code, link._id, context);
-  return { success: true, redirectUrl: link.originalUrl };
+  if (isLinkExpired(link, now)) {
+    dispatchExpiredWebhook(link, code);
+    const unavailable = whyUnavailable(link, now);
+    if (unavailable?.redirect) return { success: true, redirectUrl: unavailable.redirect };
+    throw unavailable;
+  }
+
+  const targetUrl = matchTargetingRule(link.targetingRules, context) || link.originalUrl;
+
+  if (link.maxClicks != null) {
+    const updated = await Url.findOneAndUpdate(
+      liveLinkFilter(code, now),
+      { $inc: { clicks: 1 }, $set: { lastClickedAt: now } },
+      { projection: { _id: 1, clicks: 1 }, timestamps: false, lean: true }
+    );
+    if (!updated) {
+      const unavailable = await explainUnavailable(code, now);
+      if (unavailable?.redirect) return { success: true, redirectUrl: unavailable.redirect };
+      throw unavailable;
+    }
+    if (context) recordClick(link._id, context);
+    dispatchClickWebhooks(link.user, {
+      linkId: link._id,
+      shortCode: code,
+      originalUrl: targetUrl,
+      timestamp: now,
+      clicks: updated.clicks,
+      maxClicks: link.maxClicks,
+    });
+  } else {
+    countClickInBackground(code, link._id, context, link.user, targetUrl, link.clicks, link.maxClicks);
+  }
+
+  return { success: true, redirectUrl: targetUrl };
 }
 
 // ---------------------------------------------------------------- managing a link
@@ -508,11 +677,13 @@ function listFilter(actor, { status, search, tag }, now) {
   if (status === "disabled") {
     filter.status = "disabled";
   } else if (status === "archived") {
-    filter.status = "archived";
+    filter.status = { $in: MANAGEABLE_STATUSES };
+    and.push({ isArchived: true });
   } else if (status === "deleted") {
     filter.status = "deleted";
   } else if (status === "active") {
     filter.status = { $in: ["active", null] };
+    and.push({ isArchived: { $ne: true } });
     and.push({ $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] });
     and.push({
       $expr: {
