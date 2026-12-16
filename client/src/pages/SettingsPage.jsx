@@ -295,7 +295,7 @@ export default function SettingsPage() {
   const handleCopyApiSnippet = () => {
     const snippet = `curl -X POST http://localhost:5000/api/urls \\
   -H "Content-Type: application/json" \\
-  -H "Authorization: Bearer sk_live_<YOUR_API_KEY>" \\
+  -H "Authorization: Bearer slk_live_<YOUR_API_KEY>" \\
   -d '{"originalUrl": "https://github.com", "customCode": "my-gh"}'`;
     navigator.clipboard.writeText(snippet);
     showSuccess("API example copied to clipboard!");
@@ -727,7 +727,7 @@ export default function SettingsPage() {
         >
           <div><span style={{ color: "#f472b6" }}>curl</span> -X POST http://localhost:5000/api/urls \</div>
           <div style={{ paddingLeft: "16px" }}>-H <span style={{ color: "#34d399" }}>"Content-Type: application/json"</span> \</div>
-          <div style={{ paddingLeft: "16px" }}>-H <span style={{ color: "#34d399" }}>"Authorization: Bearer sk_live_&lt;YOUR_API_KEY&gt;"</span> \</div>
+          <div style={{ paddingLeft: "16px" }}>-H <span style={{ color: "#34d399" }}>"Authorization: Bearer slk_live_&lt;YOUR_API_KEY&gt;"</span> \</div>
           <div style={{ paddingLeft: "16px" }}>-d <span style={{ color: "#facc15" }}>'&#123;"originalUrl": "https://github.com", "customCode": "my-gh"&#125;'</span></div>
         </div>
       </div>

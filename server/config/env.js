@@ -120,8 +120,9 @@ module.exports = Object.freeze({
   rateLimitMultiplier,
     // How long click events are kept before MongoDB deletes them (data minimization).
   analyticsRetentionDays: Number(process.env.ANALYTICS_RETENTION_DAYS) || 365,
-   redisUrl,
+  redisUrl,
   cacheTtlSeconds,
-    jobsMode,
+  jobsMode,
   clickFlushIntervalSeconds,
+  metricsToken: process.env.METRICS_TOKEN || null,
 });

@@ -210,7 +210,7 @@ exports.redirectUrl = async (req, res) => {
     req.get("x-country") ||
     "Unknown";
   const ip = req.ip || req.get("x-forwarded-for") || req.connection?.remoteAddress || "";
-  const password = req.query.pwd || req.get("x-link-password") || null;
+  const password = req.get("x-link-password") || null;
   const meta = {};
 
   const context = {

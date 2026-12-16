@@ -3,15 +3,17 @@ const ApiKey = require("../models/apiKey.model");
 const User = require("../models/user.model");
 const { AuthenticationError, NotFoundError } = require("../utils/errors");
 
+const API_KEY_PREFIX = "slk_live_";
+
 function hashKey(rawKey) {
   return crypto.createHash("sha256").update(rawKey).digest("hex");
 }
 
 async function generateApiKey(userId, { name, expiresAt = null }) {
   const randomBytes = crypto.randomBytes(24).toString("hex");
-  const rawKey = `sk_live_${randomBytes}`;
+  const rawKey = `${API_KEY_PREFIX}${randomBytes}`;
   const keyHash = hashKey(rawKey);
-  const keyPrefix = `${rawKey.slice(0, 14)}...${rawKey.slice(-4)}`;
+  const keyPrefix = `${rawKey.slice(0, API_KEY_PREFIX.length + 6)}...${rawKey.slice(-4)}`;
 
   const record = await ApiKey.create({
     user: userId,
@@ -61,7 +63,7 @@ async function revokeApiKey(userId, keyId) {
 }
 
 async function authenticateApiKey(rawKey) {
-  if (typeof rawKey !== "string" || !rawKey.startsWith("sk_live_")) {
+  if (typeof rawKey !== "string" || !rawKey.startsWith(API_KEY_PREFIX)) {
     throw new AuthenticationError("Invalid API key format");
   }
 
@@ -87,6 +89,7 @@ async function authenticateApiKey(rawKey) {
 }
 
 module.exports = {
+  API_KEY_PREFIX,
   generateApiKey,
   listApiKeys,
   revokeApiKey,

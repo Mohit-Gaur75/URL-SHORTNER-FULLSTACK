@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 const Webhook = require("../models/webhook.model");
 const { NotFoundError } = require("../utils/errors");
+const { assertSafeOutboundUrl } = require("../utils/ssrf");
 
 /**
  * Generates a cryptographically random webhook signing secret.
@@ -103,6 +104,8 @@ async function deliverWebhook(webhook, event, payload) {
   const start = performance.now();
 
   try {
+    await assertSafeOutboundUrl(webhook.url);
+
     const res = await fetch(webhook.url, {
       method: "POST",
       headers: {
@@ -114,6 +117,7 @@ async function deliverWebhook(webhook, event, payload) {
         "x-shortener-signature": `sha256=${signature}`,
       },
       body: payloadString,
+      redirect: "manual",
       signal: AbortSignal.timeout(5000),
     });
 
@@ -148,7 +152,13 @@ async function deliverWebhook(webhook, event, payload) {
     webhook.lastDeliveredAt = new Date();
     webhook.lastStatusCode = null;
     webhook.failureCount = (webhook.failureCount || 0) + 1;
-    webhook.lastError = (err.name === "TimeoutError" ? "Connection timed out (5s)" : err.message || "Failed to deliver payload").slice(0, 500);
+    webhook.lastError = (
+      err.code === "SSRF_BLOCKED"
+        ? `Blocked destination: ${err.message}`
+        : err.name === "TimeoutError"
+        ? "Connection timed out (5s)"
+        : err.message || "Failed to deliver payload"
+    ).slice(0, 500);
 
     try {
       await webhook.save();

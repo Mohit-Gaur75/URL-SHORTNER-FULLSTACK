@@ -33,7 +33,7 @@ test("ApiKey Model: validates required fields and schema constraints", async () 
   const validDoc = new ApiKey({
     user: new mongoose.Types.ObjectId(),
     name: "CLI Token",
-    keyPrefix: "sk_live_123456...7890",
+    keyPrefix: "slk_live_123456...7890",
     keyHash: "abc123hash",
   });
   await assert.doesNotReject(() => validDoc.validate());
@@ -57,8 +57,8 @@ test("ApiKey Service: generateApiKey creates formatted token and hashes", async 
 
     const res = await apiKeyService.generateApiKey(fakeUserId, { name: "GitHub Action" });
     assert.equal(res.name, "GitHub Action");
-    assert.ok(res.rawKey.startsWith("sk_live_"));
-    assert.ok(res.keyPrefix.startsWith("sk_live_"));
+    assert.ok(res.rawKey.startsWith("slk_live_"));
+    assert.ok(res.keyPrefix.startsWith("slk_live_"));
     assert.equal(res.id, String(fakeId));
   } finally {
     ApiKey.create = origCreate;
@@ -79,7 +79,7 @@ test("ApiKey Service: authenticateApiKey verifies token format and checks expira
       populate: async () => null,
     });
     await assert.rejects(
-      () => apiKeyService.authenticateApiKey("sk_live_" + "a".repeat(48)),
+      () => apiKeyService.authenticateApiKey("slk_live_" + "a".repeat(48)),
       /Invalid or revoked API key/
     );
 
@@ -92,7 +92,7 @@ test("ApiKey Service: authenticateApiKey verifies token format and checks expira
       }),
     });
     await assert.rejects(
-      () => apiKeyService.authenticateApiKey("sk_live_" + "a".repeat(48)),
+      () => apiKeyService.authenticateApiKey("slk_live_" + "a".repeat(48)),
       /API key has expired/
     );
 
@@ -105,7 +105,7 @@ test("ApiKey Service: authenticateApiKey verifies token format and checks expira
         expiresAt: new Date(Date.now() + 100000),
       }),
     });
-    const user = await apiKeyService.authenticateApiKey("sk_live_" + "a".repeat(48));
+    const user = await apiKeyService.authenticateApiKey("slk_live_" + "a".repeat(48));
     assert.equal(user._id, "user123");
   } finally {
     ApiKey.findOne = origFindOne;

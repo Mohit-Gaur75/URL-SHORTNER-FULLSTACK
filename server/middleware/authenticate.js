@@ -6,8 +6,8 @@ module.exports = async (req, res, next) => {
   const apiKeyHeader = req.headers["x-api-key"];
   const [scheme, token] = (req.headers.authorization || "").split(" ");
 
-  // Support both x-api-key header and Authorization: Bearer sk_live_...
-  if (apiKeyHeader || (scheme === "Bearer" && token && token.startsWith("sk_live_"))) {
+  // Support both x-api-key header and Authorization: Bearer slk_live_...
+  if (apiKeyHeader || (scheme === "Bearer" && token && token.startsWith(apiKeyService.API_KEY_PREFIX))) {
     const rawKey = apiKeyHeader || token;
     req.user = await apiKeyService.authenticateApiKey(rawKey);
     return next();
