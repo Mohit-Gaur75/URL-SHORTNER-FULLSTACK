@@ -1,5 +1,7 @@
 # URL Shortener Platform — Architecture & Codebase Audit (Phase 0)
 
+> **Status Update (2026-12-16)**: This document preserves the original **Phase 0** snapshot for historical reference. Phases 14–25 (Redis caching, BullMQ workers, security hardening, Pino structured logging, health probes, graceful shutdown, E2E tests, performance tuning, Docker Compose, GitHub Actions CI, and operational docs) plus post-Phase-25 features (API keys with `slk_live_` prefix, HMAC-signed webhooks with `hook_sec_` prefix & BullMQ retries, `link.expired` deduplication, password-protected links, device/geo targeting, OpenGraph crawler rendering, SSRF-safe manual & scheduled link health checks, Prometheus `/metrics` with `METRICS_TOKEN`, `RedirectBridge` HEAD probing, and admin audit logs UI) are now implemented. See [README.md](./README.md) for current platform documentation.
+
 **Date**: 2026-11-09  
 **Repository**: `URL-SHORTNER-FULLSTACK`  
 **Author**: Senior Backend Engineer & Software Architect  

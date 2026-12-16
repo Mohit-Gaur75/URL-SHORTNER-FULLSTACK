@@ -117,12 +117,16 @@ export default function LinksPage() {
   const [detailsLink, setDetailsLink] = useState(null);
 
   // Multi-Select Batch Operations
-  const [selectedIds, setSelectedIds] = useState([]);
+  const queryKey = JSON.stringify(query);
+  const [selection, setSelection] = useState({ queryKey: "", ids: [] });
+  const selectedIds = selection.queryKey === queryKey ? selection.ids : [];
+  const setSelectedIds = (updater) =>
+    setSelection((prev) => {
+      const current = prev.queryKey === queryKey ? prev.ids : [];
+      const next = typeof updater === "function" ? updater(current) : updater;
+      return { queryKey, ids: next };
+    });
   const [batchBusy, setBatchBusy] = useState(false);
-
-  useEffect(() => {
-    setSelectedIds([]);
-  }, [query]);
 
   const handleToggleSelect = (id) => {
     setSelectedIds((prev) =>

@@ -98,6 +98,15 @@ if (!Number.isInteger(clickFlushIntervalSeconds) || clickFlushIntervalSeconds < 
   process.exit(1);
 }
 
+const linkHealthCheckIntervalMinutes =
+  process.env.LINK_HEALTH_CHECK_INTERVAL_MINUTES === undefined
+    ? 60
+    : Number(process.env.LINK_HEALTH_CHECK_INTERVAL_MINUTES);
+if (!Number.isInteger(linkHealthCheckIntervalMinutes) || linkHealthCheckIntervalMinutes < 0) {
+  console.error("❌ LINK_HEALTH_CHECK_INTERVAL_MINUTES must be a whole number of minutes (0 or more; 0 disables)");
+  process.exit(1);
+}
+
 
 
 module.exports = Object.freeze({
@@ -124,5 +133,6 @@ module.exports = Object.freeze({
   cacheTtlSeconds,
   jobsMode,
   clickFlushIntervalSeconds,
+  linkHealthCheckIntervalMinutes,
   metricsToken: process.env.METRICS_TOKEN || null,
 });

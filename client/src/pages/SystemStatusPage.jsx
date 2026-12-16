@@ -22,10 +22,32 @@ export default function SystemStatusPage() {
   }, []);
 
   useEffect(() => {
-    fetchStatus();
-    if (!autoRefresh) return;
+    let active = true;
+    getSystemHealth()
+      .then((data) => {
+        if (!active) return;
+        setHealth(data);
+        setLastUpdated(new Date());
+        setError("");
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.message || "Failed to reach health endpoint");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    if (!autoRefresh) {
+      return () => {
+        active = false;
+      };
+    }
     const interval = setInterval(fetchStatus, 10000);
-    return () => clearInterval(interval);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
   }, [fetchStatus, autoRefresh]);
 
   const formatUptime = (seconds) => {

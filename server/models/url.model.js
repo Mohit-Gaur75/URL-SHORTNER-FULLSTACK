@@ -124,6 +124,8 @@ const urlSchema = new mongoose.Schema(
     lastClickedAt: { type: Date, default: null },
 
     expiresAt: { type: Date, default: null },
+
+    expiredWebhookSentAt: { type: Date, default: null },
   },
   {
     timestamps: true,

@@ -66,17 +66,24 @@ flowchart TD
    - **Distributed Rate Limiting**: Redis-backed sliding-window rate limiting with graceful fallback to memory.
 6. **Observability & Health Checks**:
    - **Structured JSON Logging (Pino)**: High-resolution monotonic timers (`process.hrtime.bigint()`) and automated credential/PII redaction.
-   - **Kubernetes-Grade Health Probes**:
+   - **Kubernetes-Grade Health Probes & Metrics**:
      - `GET /api/health/live`: Fast process liveness probe.
      - `GET /api/health/ready`: Downstream dependency readiness check (MongoDB & Redis active pings with 2s timeouts).
      - `GET /api/health`: Diagnostic status reporting memory (`rssMb`, `heapUsedMb`) and service latency.
+     - `GET /metrics`: Prometheus metrics endpoint (protected via `METRICS_TOKEN`, or restricted to loopback socket requests in production when unset).
 7. **Graceful Shutdown Coordinator**:
    - Listens for `SIGTERM` and `SIGINT`.
    - Fails readiness probes immediately to divert load balancer traffic.
-   - Drains active keep-alive HTTP sockets, stops BullMQ queue consumers, and gracefully disconnects Redis and MongoDB pools with a 10s watchdog fallback.
-8. **Containerization & Orchestration**:
+   - Drains active keep-alive HTTP sockets, stops BullMQ queue consumers (maintenance + webhooks), and gracefully disconnects Redis and MongoDB pools with a 10s watchdog fallback.
+8. **Advanced Link & Developer Features**:
+   - **API Keys (`slk_live_`)**: Personal access tokens stored as SHA-256 hashes with expiry and revocation.
+   - **Outbound Webhooks (`hook_sec_`)**: HMAC-SHA256 signed event dispatch (`link.clicked`, `link.quota_reached`, deduplicated one-time `link.expired`) with BullMQ exponential-backoff retries.
+   - **Password-Protected Links & Dynamic Targeting**: Interstitial unlock flow via `POST /api/urls/verify-password/:code` (and `x-link-password` header; `?pwd=` disabled), click-quota/expiry enforcement, and device/geo routing rules.
+   - **OpenGraph Pre-Rendering & Link Health Checks**: Crawler-aware OG/Twitter meta tags (cached in Redis) plus manual and scheduled SSRF-safe destination probing (`linkHealthCheck.job.js`).
+   - **Bulk Operations & Admin Console**: Multi-select archive/unarchive/status/restore/delete/CSV export, deleted-link recovery tab, and cross-tenant admin overview + paginated audit logs.
+9. **Containerization & Orchestration**:
    - Multi-stage Docker builds utilizing lightweight Alpine/Slim images and non-root users (`USER node`).
-   - `docker-compose.yml` orchestrating 5 isolated services: `mongo`, `redis`, `api`, `worker`, and `client`.
+   - `docker-compose.yml` orchestrating 5 isolated services: `mongo`, `redis`, `api`, `worker`, and `client` (requires `JWT_SECRET` via `.env` or environment; see root `.env.example`).
 
 ---
 
@@ -115,7 +122,7 @@ URL-SHORTNER-FULLSTACK/
 │   ├── jobs/                   # BullMQ queue processors and schedulers
 │   ├── utils/                  # Cryptography, tokens, errors, graceful shutdown
 │   ├── validators/             # Request payload schemas
-│   ├── tests/                  # 127 automated unit, integration, and E2E tests
+│   ├── tests/                  # 179 automated unit, integration, and E2E tests
 │   ├── Dockerfile              # Node 22 slim image with dumb-init & non-root user
 │   ├── app.js                  # Express app setup and middleware pipeline
 │   ├── server.js               # HTTP server entry point with shutdown handler
@@ -135,6 +142,7 @@ URL-SHORTNER-FULLSTACK/
 To launch the complete platform (Database, Cache, API, Queue Worker, and Frontend) in production-ready containers:
 
 ```powershell
+Copy-Item .env.example .env   # then set a strong JWT_SECRET (>=32 chars)
 docker compose up --build -d
 ```
 
@@ -206,6 +214,8 @@ Create a `.env` file in `server/` (or configure in `docker-compose.yml`):
 | `REFRESH_TOKEN_DAYS` | Number | `30` | Expiration window for refresh tokens in days |
 | `CACHE_TTL_SECONDS` | Number | `300` | Redis link cache TTL in seconds (5 minutes) |
 | `CLICK_FLUSH_INTERVAL_SECONDS`| Number | `10` | Frequency in seconds at which buffered clicks flush to MongoDB |
+| `LINK_HEALTH_CHECK_INTERVAL_MINUTES` | Number | `60` | Frequency in minutes for scheduled SSRF-safe destination health checks (`0` disables) |
+| `METRICS_TOKEN` | String | Optional | Bearer token protecting `GET /metrics` (when unset, production restricts access to loopback sockets) |
 | `JOBS_MODE` | String | `inline` | `inline` (run jobs inside server process) or `off` (run in dedicated worker process) |
 | `TRUST_PROXY` | Number/Bool | `1` | Reverse proxy hop count for accurate IP extraction |
 
@@ -240,11 +250,18 @@ Create a `.env` file in `server/` (or configure in `docker-compose.yml`):
   - Automatically records visitor analytics and buffers click increments.
   - Returns `410 Gone` if expired or deleted; returns `404 Not Found` if nonexistent.
 
+### 5. Webhooks, API Keys & Admin
+- `GET/POST /api/webhooks`, `GET/PATCH/DELETE /api/webhooks/:id`, `POST /api/webhooks/:id/test`: Manage HMAC-SHA256 signed outbound webhooks (`hook_sec_`) with SSRF validation and BullMQ retry delivery.
+- `GET/POST /api/auth/api-keys`, `DELETE /api/auth/api-keys/:id`: Manage personal access tokens (`slk_live_`) accepted via `Authorization: Bearer` or `x-api-key`.
+- `POST /api/urls/:id/health`: Trigger an SSRF-safe destination health check on demand.
+- `POST /api/urls/verify-password/:code`: Verify passcode for password-protected links (enforces expiry, click caps, and targeting rules).
+- `GET /api/admin/overview`, `GET /api/admin/audit`: Admin-only platform metrics and paginated cross-tenant audit logs.
+
 ---
 
 ## Automated Test Suite
 
-The platform includes 127 automated tests executed via the native Node.js test runner (`node:test`):
+The platform includes 179 automated tests executed via the native Node.js test runner (`node:test`):
 
 ```powershell
 npm --prefix server test

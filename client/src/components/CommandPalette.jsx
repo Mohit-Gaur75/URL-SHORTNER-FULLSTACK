@@ -99,14 +99,11 @@ export default function CommandPalette() {
     );
   }, [query, navigate, theme, toggleTheme, user?.role]);
 
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [query]);
-
   const handleSelect = (item) => {
     if (!item) return;
     setIsOpen(false);
     setQuery("");
+    setSelectedIndex(0);
     item.action();
   };
 
@@ -169,7 +166,10 @@ export default function CommandPalette() {
             type="text"
             placeholder="Type a command or jump to page... (Esc to close)"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelectedIndex(0);
+            }}
             onKeyDown={handleKeyDownNav}
             style={{
               width: "100%",

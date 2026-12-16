@@ -14,11 +14,20 @@ export default function AnalyticsPage() {
   const [loadingLinks, setLoadingLinks] = useState(true);
 
   const [interval, setInterval] = useState("day");
-  const [summary, setSummary] = useState(null);
-  const [timeseries, setTimeseries] = useState(null);
-  const [events, setEvents] = useState([]);
-  const [loadingMetrics, setLoadingMetrics] = useState(false);
+  const [metrics, setMetrics] = useState({
+    key: "",
+    summary: null,
+    timeseries: null,
+    events: [],
+    error: "",
+  });
   const [error, setError] = useState("");
+
+  const metricsKey = activeLink?.id ? `${activeLink.id}|${interval}` : "";
+  const summary = metrics.key === metricsKey ? metrics.summary : null;
+  const timeseries = metrics.key === metricsKey ? metrics.timeseries : null;
+  const events = metrics.key === metricsKey ? metrics.events : [];
+  const loadingMetrics = Boolean(metricsKey) && metrics.key !== metricsKey;
 
   // Load available links for the user
   useEffect(() => {
@@ -47,11 +56,9 @@ export default function AnalyticsPage() {
 
   // Load analytics when activeLink or interval changes
   useEffect(() => {
-    if (!activeLink?.id) return;
+    if (!metricsKey || !activeLink?.id) return;
 
     let unmounted = false;
-    setLoadingMetrics(true);
-    setError("");
 
     Promise.allSettled([
       getUrlSummary(activeLink.id),
@@ -59,27 +66,24 @@ export default function AnalyticsPage() {
       getUrlEvents(activeLink.id, { limit: 15 }),
     ]).then(([summaryRes, timeseriesRes, eventsRes]) => {
       if (unmounted) return;
-      if (summaryRes.status === "fulfilled") {
-        setSummary(summaryRes.value);
-      } else {
-        setError(summaryRes.reason?.message || "Failed to load summary");
-      }
-
-      if (timeseriesRes.status === "fulfilled") {
-        setTimeseries(timeseriesRes.value);
-      }
-
-      if (eventsRes.status === "fulfilled") {
-        setEvents(eventsRes.value?.items || []);
-      }
-
-      setLoadingMetrics(false);
+      const nextError =
+        summaryRes.status === "rejected"
+          ? summaryRes.reason?.message || "Failed to load summary"
+          : "";
+      setError(nextError);
+      setMetrics({
+        key: metricsKey,
+        summary: summaryRes.status === "fulfilled" ? summaryRes.value : null,
+        timeseries: timeseriesRes.status === "fulfilled" ? timeseriesRes.value : null,
+        events: eventsRes.status === "fulfilled" ? eventsRes.value?.items || [] : [],
+        error: nextError,
+      });
     });
 
     return () => {
       unmounted = true;
     };
-  }, [activeLink?.id, interval]);
+  }, [metricsKey, activeLink?.id, interval]);
 
   const handleSelectLink = (linkId) => {
     const found = links.find((l) => l.id === linkId);

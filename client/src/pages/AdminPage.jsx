@@ -9,12 +9,12 @@ export default function AdminPage() {
   const { showError, showSuccess } = useToast();
 
   const [overview, setOverview] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(user?.role === "ADMIN");
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
 
   const [auditData, setAuditData] = useState(null);
-  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditLoading, setAuditLoading] = useState(user?.role === "ADMIN");
   const [auditError, setAuditError] = useState("");
   const [auditPage, setAuditPage] = useState(1);
 
@@ -57,9 +57,45 @@ export default function AdminPage() {
   }, [user?.role, showError]);
 
   useEffect(() => {
-    fetchOverview();
-    fetchAuditLogs(1);
-  }, [fetchOverview, fetchAuditLogs]);
+    if (user?.role !== "ADMIN") return;
+    let active = true;
+
+    getAdminOverview()
+      .then((data) => {
+        if (!active) return;
+        setOverview(data);
+        setLastUpdated(new Date());
+        setError("");
+      })
+      .catch((err) => {
+        if (!active) return;
+        const msg = err.message || "Failed to load admin platform overview";
+        setError(msg);
+        showError(msg);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    getAdminAuditLogs({ page: 1, limit: 15 })
+      .then((data) => {
+        if (!active) return;
+        setAuditData(data);
+        setAuditPage(1);
+        setAuditError("");
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAuditError(err.message || "Failed to load platform audit logs");
+      })
+      .finally(() => {
+        if (active) setAuditLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.role, showError]);
 
   // Non-admin guard view
   if (user && user.role !== "ADMIN") {

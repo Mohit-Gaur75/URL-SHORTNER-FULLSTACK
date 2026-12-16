@@ -204,15 +204,34 @@ function dispatchClickWebhooks(ownerId, { linkId, shortCode, originalUrl, timest
 }
 
 function dispatchExpiredWebhook(existing, code) {
-  if (!existing?.user) return;
-  webhookService.dispatchWebhookEvent(existing.user, "link.expired", {
-    linkId: existing._id,
-    shortCode: code,
-    originalUrl: existing.originalUrl,
-    expiresAt: existing.expiresAt,
-    clicks: existing.clicks,
-    maxClicks: existing.maxClicks,
-  });
+  if (!existing?.user || !existing?._id) return;
+  const now = new Date();
+
+  // Atomically claim the one-time expiry notification so repeated hits to an
+  // expired link do not spam webhook consumers.
+  Promise.resolve(
+    Url.findOneAndUpdate(
+      { _id: existing._id, expiredWebhookSentAt: null },
+      { $set: { expiredWebhookSentAt: now } },
+      { projection: { _id: 1 }, timestamps: false, lean: true }
+    )
+  )
+    .then((claimed) => {
+      if (!claimed) return;
+      webhookService.dispatchWebhookEvent(existing.user, "link.expired", {
+        linkId: existing._id,
+        shortCode: code,
+        originalUrl: existing.originalUrl,
+        expiresAt: existing.expiresAt,
+        clicks: existing.clicks,
+        maxClicks: existing.maxClicks,
+      });
+    })
+    .catch((err) => {
+      if (process.env.NODE_ENV !== "test") {
+        console.warn("[Webhooks] Failed to claim expired webhook notification:", err.message);
+      }
+    });
 }
 
 // The slow path: a lookup found no live link (404 vs 410 distinction)
@@ -620,6 +639,10 @@ async function updateUrlFor(actor, id, changes) {
     }
   }
 
+  if ("expiresAt" in changes || "maxClicks" in changes || changes.status === "active") {
+    $set.expiredWebhookSentAt = null;
+  }
+
   const url = await Url.findOneAndUpdate(
     manageableBy(actor, id),
     { $set },
@@ -646,7 +669,7 @@ async function restoreUrlFor(actor, id) {
   if (actor.role !== "ADMIN") filter.user = actor._id;
   const url = await Url.findOneAndUpdate(
     filter,
-    { $set: { status: "active", isArchived: false } },
+    { $set: { status: "active", isArchived: false, expiredWebhookSentAt: null } },
     { returnDocument: "after", runValidators: true, lean: true }
   );
   if (!url) throw linkNotFound();

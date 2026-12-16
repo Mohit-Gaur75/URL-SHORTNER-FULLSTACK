@@ -5,12 +5,15 @@ import { useToast } from "../context/ToastContext";
 
 export default function QrCodeModal({ isOpen, open, onClose, shortUrl, title = "QR Code" }) {
   const isModalOpen = Boolean(isOpen ?? open);
-  const [dataUrl, setDataUrl] = useState("");
-  const [svgString, setSvgString] = useState("");
-  const [generating, setGenerating] = useState(false);
+  const [generated, setGenerated] = useState({ key: "", dataUrl: "", svgString: "" });
   const [darkColor, setDarkColor] = useState("#0f172a");
   const [lightColor, setLightColor] = useState("#ffffff");
   const { showSuccess, showError } = useToast();
+
+  const requestKey = isModalOpen && shortUrl ? `${shortUrl}|${darkColor}|${lightColor}` : "";
+  const dataUrl = generated.key === requestKey ? generated.dataUrl : "";
+  const svgString = generated.key === requestKey ? generated.svgString : "";
+  const generating = Boolean(requestKey) && generated.key !== requestKey;
 
   const COLOR_PALETTES = [
     { name: "Slate", dark: "#0f172a", light: "#ffffff" },
@@ -21,10 +24,9 @@ export default function QrCodeModal({ isOpen, open, onClose, shortUrl, title = "
   ];
 
   useEffect(() => {
-    if (!isModalOpen || !shortUrl) return;
+    if (!requestKey || !shortUrl) return;
 
     let unmounted = false;
-    setGenerating(true);
 
     Promise.all([
       QRCode.toDataURL(shortUrl, {
@@ -48,21 +50,20 @@ export default function QrCodeModal({ isOpen, open, onClose, shortUrl, title = "
     ])
       .then(([pngUrl, svgMarkup]) => {
         if (unmounted) return;
-        setDataUrl(pngUrl);
-        setSvgString(svgMarkup);
+        setGenerated({ key: requestKey, dataUrl: pngUrl, svgString: svgMarkup });
       })
       .catch((err) => {
         console.error("QR generation error:", err);
-        showError("Failed to generate QR code");
-      })
-      .finally(() => {
-        if (!unmounted) setGenerating(false);
+        if (!unmounted) {
+          setGenerated({ key: requestKey, dataUrl: "", svgString: "" });
+          showError("Failed to generate QR code");
+        }
       });
 
     return () => {
       unmounted = true;
     };
-  }, [isModalOpen, shortUrl, darkColor, lightColor, showError]);
+  }, [requestKey, shortUrl, darkColor, lightColor, showError]);
 
   const getSlug = () => shortUrl.split("/").pop() || "shortlink";
 

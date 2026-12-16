@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import Modal from "./Modal";
 import CopyButton from "./CopyButton";
@@ -15,14 +15,11 @@ export default function LinkDetailsModal({
   onOpenDelete,
   onLinkUpdated,
 }) {
-  const [currentLink, setCurrentLink] = useState(link);
+  const [healthOverride, setHealthOverride] = useState({ id: null, link: null, error: "" });
   const [checkingHealth, setCheckingHealth] = useState(false);
-  const [healthError, setHealthError] = useState("");
 
-  useEffect(() => {
-    setCurrentLink(link);
-    setHealthError("");
-  }, [link]);
+  const currentLink = healthOverride.id === link?.id && healthOverride.link ? healthOverride.link : link;
+  const healthError = healthOverride.id === link?.id ? healthOverride.error : "";
 
   if (!currentLink) return null;
 
@@ -70,13 +67,17 @@ export default function LinkDetailsModal({
 
   const handleCheckHealth = async () => {
     setCheckingHealth(true);
-    setHealthError("");
+    setHealthOverride({ id: currentLink.id, link: currentLink, error: "" });
     try {
       const updated = await checkLinkHealth(currentLink.id);
-      setCurrentLink(updated);
+      setHealthOverride({ id: updated.id, link: updated, error: "" });
       onLinkUpdated?.(updated);
     } catch (err) {
-      setHealthError(err.response?.data?.error?.message || err.message || "Failed to probe destination link");
+      setHealthOverride({
+        id: currentLink.id,
+        link: currentLink,
+        error: err.response?.data?.error?.message || err.message || "Failed to probe destination link",
+      });
     } finally {
       setCheckingHealth(false);
     }

@@ -3,6 +3,16 @@ const Webhook = require("../models/webhook.model");
 const { NotFoundError } = require("../utils/errors");
 const { assertSafeOutboundUrl } = require("../utils/ssrf");
 
+let enqueueWebhookDelivery = null;
+
+/**
+ * Registers a background queue enqueuer (e.g., BullMQ) for retryable webhook deliveries.
+ * Passing null restores direct in-process delivery.
+ */
+function setWebhookEnqueuer(fn) {
+  enqueueWebhookDelivery = typeof fn === "function" ? fn : null;
+}
+
 /**
  * Generates a cryptographically random webhook signing secret.
  */
@@ -137,8 +147,10 @@ async function deliverWebhook(webhook, event, payload) {
 
     try {
       await webhook.save();
-    } catch {
-      // Non-fatal if DB write times out in unmocked tests
+    } catch (saveErr) {
+      if (process.env.NODE_ENV !== "test") {
+        console.warn("[Webhooks] Failed to persist delivery telemetry:", saveErr.message);
+      }
     }
 
     return {
@@ -162,8 +174,10 @@ async function deliverWebhook(webhook, event, payload) {
 
     try {
       await webhook.save();
-    } catch {
-      // Non-fatal
+    } catch (saveErr) {
+      if (process.env.NODE_ENV !== "test") {
+        console.warn("[Webhooks] Failed to persist delivery failure telemetry:", saveErr.message);
+      }
     }
 
     return {
@@ -194,7 +208,23 @@ function dispatchWebhookEvent(userId, event, payload) {
       if (!webhooks || webhooks.length === 0) return;
 
       await Promise.allSettled(
-        webhooks.map((wh) => deliverWebhook(wh, event, payload))
+        webhooks.map(async (wh) => {
+          if (enqueueWebhookDelivery) {
+            try {
+              await enqueueWebhookDelivery({
+                webhookId: String(wh._id),
+                event,
+                payload,
+              });
+              return;
+            } catch (enqueueErr) {
+              if (process.env.NODE_ENV !== "test") {
+                console.warn("[Webhooks] Queue enqueue failed, falling back to direct delivery:", enqueueErr.message);
+              }
+            }
+          }
+          return deliverWebhook(wh, event, payload);
+        })
       );
     } catch (err) {
       // Webhook dispatch failures must never crash server or disrupt users
@@ -236,5 +266,6 @@ module.exports = {
   deleteWebhook,
   deliverWebhook,
   dispatchWebhookEvent,
+  setWebhookEnqueuer,
   testWebhook,
 };

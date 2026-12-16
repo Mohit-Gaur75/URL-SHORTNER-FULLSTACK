@@ -93,9 +93,43 @@ export default function SettingsPage() {
   };
 
   useEffect(() => {
-    loadAuditLogs(1);
-    loadApiKeys();
-    loadWebhooks();
+    let active = true;
+
+    fetchAuditLogs({ page: 1, limit: 8 })
+      .then((data) => {
+        if (!active) return;
+        setAuditLogs(data?.items || []);
+        setAuditPage(data?.page || 1);
+        setAuditTotalPages(data?.totalPages || 1);
+      })
+      .catch((err) => {
+        console.warn("Failed to load audit logs:", err.message);
+      })
+      .finally(() => {
+        if (active) setLoadingAudit(false);
+      });
+
+    listApiKeys()
+      .then((items) => {
+        if (active) setApiKeys(items || []);
+      })
+      .catch((err) => console.warn("Failed to load API keys:", err.message))
+      .finally(() => {
+        if (active) setLoadingKeys(false);
+      });
+
+    listWebhooks()
+      .then((items) => {
+        if (active) setWebhooks(items || []);
+      })
+      .catch((err) => console.warn("Failed to load webhooks:", err.message))
+      .finally(() => {
+        if (active) setLoadingWebhooks(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleToggleEvent = (ev) => {
