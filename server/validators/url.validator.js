@@ -121,10 +121,16 @@ const verifyPasswordBody = z.strictObject(
   { error: bodyTypeError }
 );
 
+const customDomain = z.preprocess(
+  (v) => (v === "" || v === undefined ? undefined : v === null ? null : String(v).trim().toLowerCase()),
+  z.string().max(253, "Domain is too long").nullable().optional()
+);
+
 const createUrlBody = z.strictObject(
   {
     originalUrl,
     customCode,
+    customDomain,
     expiresAt: expiresAt.optional(),
     tags: tags.optional(),
     maxClicks: maxClicks.optional(),
@@ -142,6 +148,7 @@ const updateUrlBody = z
   .strictObject(
     {
       originalUrl: originalUrl.optional(),
+      customDomain,
       status: z
         .enum(["active", "disabled"], {
           error: "Status must be 'active' or 'disabled'",

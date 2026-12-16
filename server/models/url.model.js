@@ -35,6 +35,8 @@ const urlSchema = new mongoose.Schema(
 
     isCustomAlias: { type: Boolean, default: false, immutable: true },
 
+    customDomain: { type: String, default: null, trim: true, lowercase: true },
+
     status: { type: String, enum: URL_STATUSES, default: "active" },
 
     isArchived: { type: Boolean, default: false },

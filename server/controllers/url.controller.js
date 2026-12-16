@@ -1,7 +1,11 @@
 const env = require("../config/env");
 const urlService = require("../services/url.service");
 const linkHealthService = require("../services/linkHealth.service");
+const domainService = require("../services/domain.service");
 const { logAudit } = require("../services/audit.service");
+
+const formatShortUrl = (url) =>
+  url.customDomain ? `https://${url.customDomain}/${url.shortCode}` : `${env.baseUrl}/${url.shortCode}`;
 
 const toUrlResponse = (url) => {
   const isTimeExpired = Boolean(url.expiresAt && new Date(url.expiresAt) <= new Date());
@@ -10,7 +14,8 @@ const toUrlResponse = (url) => {
     id: url._id,
     originalUrl: url.originalUrl,
     shortCode: url.shortCode,
-    shortUrl: `${env.baseUrl}/${url.shortCode}`,
+    shortUrl: formatShortUrl(url),
+    customDomain: url.customDomain ?? null,
     isCustomAlias: url.isCustomAlias,
     status: url.status,
     isArchived: Boolean(url.isArchived),
@@ -39,7 +44,14 @@ const toUrlResponse = (url) => {
 exports.toUrlResponse = toUrlResponse;
 
 exports.createUrl = async (req, res) => {
-  const { originalUrl, customCode, expiresAt, tags, maxClicks, expiredRedirectUrl, password, metaTitle, metaDescription, metaImage, targetingRules } = req.validated.body;
+  const { originalUrl, customCode, customDomain, expiresAt, tags, maxClicks, expiredRedirectUrl, password, metaTitle, metaDescription, metaImage, targetingRules } = req.validated.body;
+
+  if (customDomain && !req.user) {
+    throw new (require("../utils/errors").AuthenticationError)("Sign in to use a custom domain");
+  }
+  const verifiedDomain = customDomain && req.user
+    ? await domainService.assertVerifiedDomainForUser(req.user._id, customDomain)
+    : null;
 
   const existingDuplicate = req.user
     ? await urlService.findExistingByOriginalUrl({ originalUrl, userId: req.user._id })
@@ -48,6 +60,7 @@ exports.createUrl = async (req, res) => {
   const { url, created } = await urlService.createShortUrl({
     originalUrl,
     customCode,
+    customDomain: verifiedDomain,
     expiresAt,
     tags,
     maxClicks,
@@ -148,7 +161,11 @@ exports.getUrl = async (req, res) => {
 };
 
 exports.updateUrl = async (req, res) => {
-  const url = await urlService.updateUrlFor(req.user, req.validated.params.id, req.validated.body);
+  const changes = { ...req.validated.body };
+  if (changes.customDomain) {
+    changes.customDomain = await domainService.assertVerifiedDomainForUser(req.user._id, changes.customDomain);
+  }
+  const url = await urlService.updateUrlFor(req.user, req.validated.params.id, changes);
   if (req.user) {
     logAudit({
       user: req.user,
@@ -235,6 +252,7 @@ exports.redirectUrl = async (req, res) => {
     referrer: req.get("referrer") || req.get("referer") || "",
     country: countryHeader,
     ip,
+    host: req.hostname,
     password,
     doNotTrack: req.get("dnt") === "1" || req.get("sec-gpc") === "1",
     meta,

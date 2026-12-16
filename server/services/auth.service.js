@@ -5,6 +5,7 @@ const Url = require("../models/url.model");
 const ApiKey = require("../models/apiKey.model");
 const Webhook = require("../models/webhook.model");
 const ActionToken = require("../models/actionToken.model");
+const CustomDomain = require("../models/customDomain.model");
 const linkCache = require("./linkCache.service");
 const emailService = require("./email.service");
 const password = require("../utils/password");
@@ -219,12 +220,13 @@ async function deleteAccount(userId, currentPassword) {
   const userUrls = await Url.find({ user: userId, status: { $ne: "deleted" } }, { shortCode: 1 }).lean();
   await Promise.all(userUrls.map((url) => linkCache.invalidate(url.shortCode)));
 
-  // Soft-delete user's links and remove associated API keys, webhooks, and action tokens
+  // Soft-delete user's links and remove associated API keys, webhooks, action tokens, and domains
   await Promise.all([
     Url.updateMany({ user: userId }, { $set: { status: "deleted" } }),
     ApiKey.deleteMany({ user: userId }),
     Webhook.deleteMany({ user: userId }),
     ActionToken.deleteMany({ user: userId }),
+    CustomDomain.deleteMany({ user: userId }),
   ]);
 
   // Delete user document

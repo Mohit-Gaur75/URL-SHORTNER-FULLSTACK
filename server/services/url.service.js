@@ -1,3 +1,4 @@
+const env = require("../config/env");
 const Url = require("../models/url.model");
 const { AppError, ConflictError, GoneError, NotFoundError } = require("../utils/errors");
 const codes = require("../utils/shortCode");
@@ -10,6 +11,17 @@ const { hashPassword, verifyPassword } = require("../utils/password");
 const webhookService = require("./webhook.service");
 
 const MAX_RANDOM_ATTEMPTS = 5;
+const DEFAULT_HOST = new URL(env.baseUrl).hostname.toLowerCase();
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
+
+function enforceDomainMatch(linkDomain, requestHost) {
+  if (!requestHost) return;
+  const host = String(requestHost).trim().toLowerCase().replace(/:\d+$/, "");
+  if (!host || host === DEFAULT_HOST || LOOPBACK_HOSTS.has(host)) return;
+  if ((linkDomain || null) !== host) {
+    throw new NotFoundError("URL not found", "URL_NOT_FOUND");
+  }
+}
 
 // MongoDB error 11000 = "duplicate key": the unique index refused the insert.
 const isShortCodeCollision = (err) =>
@@ -48,6 +60,7 @@ async function replayOrConflict({ customCode, originalUrl, expiresAt, userId }) 
 async function createShortUrl({
   originalUrl,
   customCode,
+  customDomain = null,
   expiresAt = null,
   tags = [],
   maxClicks = null,
@@ -70,6 +83,7 @@ async function createShortUrl({
         user: userId,
         originalUrl,
         shortCode: isCustom ? customCode : newRandomCode(),
+        customDomain: customDomain || null,
         isCustomAlias: isCustom,
         expiresAt,
         tags: Array.isArray(tags) ? tags : [],
@@ -271,6 +285,7 @@ async function resolveFromDatabase(code, { countClick = true, context = null } =
   const baseFilter = liveLinkFilter(code, now);
   const projection = {
     originalUrl: 1,
+    customDomain: 1,
     _id: 1,
     user: 1,
     clicks: 1,
@@ -305,6 +320,7 @@ async function resolveFromDatabase(code, { countClick = true, context = null } =
       }
     }
     populateMetaContext(context, link);
+    enforceDomainMatch(link.customDomain, context?.host);
     const targetUrl = matchTargetingRule(link.targetingRules, context) || link.originalUrl;
     if (countClick && context) recordClick(link._id, context);
     if (countClick) {
@@ -442,6 +458,7 @@ function readLiveLinkOnce(code) {
       liveLinkFilter(code, new Date()),
       {
         originalUrl: 1,
+        customDomain: 1,
         expiresAt: 1,
         _id: 1,
         user: 1,
@@ -480,6 +497,7 @@ async function resolveShortCode(code, { countClick = true, context = null } = {}
   if (cached) {
     // If the cached link has a click cap or is password protected, fallback to database resolution
     if (cached.maxClicks == null && !cached.isPasswordProtected) {
+      enforceDomainMatch(cached.customDomain, context?.host);
       populateMetaContext(context, cached);
       if (countClick) {
         countClickInBackground(code, cached.id, context, cached.ownerId ?? null, cached.originalUrl);
@@ -499,6 +517,7 @@ async function resolveShortCode(code, { countClick = true, context = null } = {}
         throw new AppError(403, "PASSWORD_REQUIRED", "This link is password-protected");
       }
     }
+    enforceDomainMatch(link.customDomain, context?.host);
     populateMetaContext(context, link);
     const hasRules = Array.isArray(link.targetingRules) && link.targetingRules.length > 0;
     const targetUrl = matchTargetingRule(link.targetingRules, context) || link.originalUrl;
@@ -509,6 +528,7 @@ async function resolveShortCode(code, { countClick = true, context = null } = {}
         metaTitle: link.metaTitle,
         metaDescription: link.metaDescription,
         metaImage: link.metaImage,
+        customDomain: link.customDomain,
       }); // non-blocking cache write
     }
     if (countClick) {
@@ -611,6 +631,7 @@ async function getUrlFor(actor, id) {
 
 const EDITABLE_FIELDS = [
   "originalUrl",
+  "customDomain",
   "status",
   "expiresAt",
   "isArchived",

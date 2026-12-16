@@ -25,6 +25,9 @@ const AUDIT_ACTIONS = [
   "WEBHOOK_UPDATED",
   "WEBHOOK_DELETED",
   "WEBHOOK_TESTED",
+  "DOMAIN_ADDED",
+  "DOMAIN_VERIFIED",
+  "DOMAIN_DELETED",
 ];
 
 const auditLogSchema = new mongoose.Schema(

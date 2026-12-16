@@ -17,6 +17,7 @@ const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage"));
 const SystemStatusPage = lazy(() => import("./pages/SystemStatusPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const AdminPage = lazy(() => import("./pages/AdminPage"));
+const DomainsPage = lazy(() => import("./pages/DomainsPage"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
@@ -85,6 +86,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <SystemStatusPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/domains"
+            element={
+              <ProtectedRoute>
+                <DomainsPage />
               </ProtectedRoute>
             }
           />

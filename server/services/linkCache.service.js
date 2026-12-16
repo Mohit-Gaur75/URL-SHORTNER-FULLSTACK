@@ -36,7 +36,7 @@ async function get(code) {
     const raw = await redis.get(keyFor(code));
     if (raw === null) return null;
 
-    const { u, e, id, o, mt, md, mi } = JSON.parse(raw);
+    const { u, e, id, o, mt, md, mi, cd } = JSON.parse(raw);
 
     // Safeguard: if server clock slightly drifts, never redirect via an expired link
     if (e != null && e <= Date.now()) return null;
@@ -48,6 +48,7 @@ async function get(code) {
       metaTitle: mt ?? null,
       metaDescription: md ?? null,
       metaImage: mi ?? null,
+      customDomain: cd ?? null,
     };
   } catch (err) {
     warn("get", err);
@@ -84,6 +85,7 @@ async function set(code, originalUrl, expiresAt = null, id = null, extra = {}) {
     if (extra?.metaTitle) payload.mt = extra.metaTitle;
     if (extra?.metaDescription) payload.md = extra.metaDescription;
     if (extra?.metaImage) payload.mi = extra.metaImage;
+    if (extra?.customDomain) payload.cd = extra.customDomain;
 
     await redis.set(keyFor(code), JSON.stringify(payload), "EX", ttl);
   } catch (err) {
