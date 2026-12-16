@@ -1,21 +1,32 @@
+import { Suspense, lazy } from "react";
 import { Route, Routes } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
-import Dashboard from "./pages/Dashboard";
-import LinksPage from "./pages/LinksPage";
-import CreateLinkPage from "./pages/CreateLinkPage";
-import AnalyticsPage from "./pages/AnalyticsPage";
-import SystemStatusPage from "./pages/SystemStatusPage";
-import SettingsPage from "./pages/SettingsPage";
-import AdminPage from "./pages/AdminPage";
 import RedirectBridge from "./pages/RedirectBridge";
 import NotFound from "./pages/NotFound";
 import CommandPalette from "./components/CommandPalette";
 
+// Lazy-load authenticated SaaS modules so public landing, auth, and redirects stay lightweight
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const LinksPage = lazy(() => import("./pages/LinksPage"));
+const CreateLinkPage = lazy(() => import("./pages/CreateLinkPage"));
+const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage"));
+const SystemStatusPage = lazy(() => import("./pages/SystemStatusPage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const AdminPage = lazy(() => import("./pages/AdminPage"));
+
 const CURRENT_YEAR = new Date().getFullYear();
+
+function PageFallback() {
+  return (
+    <div className="dashboard-container" role="status" aria-live="polite" style={{ textAlign: "center", padding: "80px 20px", color: "var(--text-muted)" }}>
+      Loading...
+    </div>
+  );
+}
 
 export default function App() {
   return (
@@ -23,7 +34,8 @@ export default function App() {
       <Navbar />
       <CommandPalette />
       <main className="main-content">
-        <Routes>
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
           {/* Public Authentication & Landing */}
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
@@ -92,7 +104,8 @@ export default function App() {
 
           {/* Unmatched / 404 */}
           <Route path="*" element={<NotFound />} />
-        </Routes>
+          </Routes>
+        </Suspense>
       </main>
       <footer className="app-footer">
         <p>

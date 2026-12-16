@@ -282,11 +282,15 @@ Test coverage includes:
 ## Production Deployment Runbook
 
 ### Pre-Deployment Checklist
-1. Generate a cryptographically secure `JWT_SECRET` ($\ge 32$ characters).
+1. Generate a cryptographically secure `JWT_SECRET` (≥ 32 characters).
 2. Set `NODE_ENV=production`.
 3. Set `COOKIE_SECURE=true` (requires HTTPS).
 4. Configure `JOBS_MODE=off` in API containers, and run `worker.js` in a dedicated container.
 5. Set `TRUST_PROXY=1` (or your load balancer hop count) to ensure accurate client IP rate limiting.
+6. Set `METRICS_TOKEN` to protect `GET /metrics` (if unset, production allows loopback socket requests only).
+
+### Continuous Delivery (GHCR)
+- [`.github/workflows/cd.yml`](./.github/workflows/cd.yml) verifies backend tests, frontend lint, and frontend tests, then builds and publishes `ghcr.io/<owner>/<repo>-server` and `ghcr.io/<owner>/<repo>-client` on pushes to `main`, `v*.*.*` tags, or manual `workflow_dispatch` (set repository variable `VITE_API_URL` for your production API origin).
 
 ---
 
