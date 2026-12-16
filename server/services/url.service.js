@@ -61,6 +61,7 @@ async function createShortUrl({
   originalUrl,
   customCode,
   customDomain = null,
+  workspaceId = null,
   expiresAt = null,
   tags = [],
   maxClicks = null,
@@ -81,6 +82,7 @@ async function createShortUrl({
     try {
       const url = await Url.create({
         user: userId,
+        workspace: workspaceId || null,
         originalUrl,
         shortCode: isCustom ? customCode : newRandomCode(),
         customDomain: customDomain || null,
@@ -714,8 +716,8 @@ async function findExistingByOriginalUrl({ originalUrl, userId }) {
 
 const SORTABLE = { createdAt: "createdAt", updatedAt: "updatedAt", clicks: "clicks", lastClickedAt: "lastClickedAt" };
 
-function listFilter(actor, { status, search, tag }, now) {
-  const filter = { user: actor._id };
+function listFilter(actor, { status, search, tag, workspaceId }, now) {
+  const filter = workspaceId ? { workspace: workspaceId } : { user: actor._id };
   const and = [];
 
   if (status === "disabled") {
@@ -774,8 +776,8 @@ function listFilter(actor, { status, search, tag }, now) {
   return filter;
 }
 
-async function listUrlsFor(actor, { page, limit, sort, order, status, search, tag }) {
-  const filter = listFilter(actor, { status, search, tag }, new Date());
+async function listUrlsFor(actor, { page, limit, sort, order, status, search, tag, workspaceId }) {
+  const filter = listFilter(actor, { status, search, tag, workspaceId }, new Date());
   const direction = order === "asc" ? 1 : -1;
   const sortSpec = { [SORTABLE[sort] ?? "createdAt"]: direction, _id: direction };
 

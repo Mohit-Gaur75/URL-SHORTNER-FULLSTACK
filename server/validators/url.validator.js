@@ -126,11 +126,17 @@ const customDomain = z.preprocess(
   z.string().max(253, "Domain is too long").nullable().optional()
 );
 
+const workspaceIdField = z.preprocess(
+  (v) => (v === "" || v === undefined || v === null ? undefined : v),
+  objectId.optional()
+);
+
 const createUrlBody = z.strictObject(
   {
     originalUrl,
     customCode,
     customDomain,
+    workspaceId: workspaceIdField,
     expiresAt: expiresAt.optional(),
     tags: tags.optional(),
     maxClicks: maxClicks.optional(),
@@ -188,6 +194,7 @@ const listUrlsQuery = paginationQuery.extend({
     .toLowerCase()
     .max(30, "tag can be at most 30 characters")
     .optional(),
+  workspaceId: workspaceIdField,
   search: z
     .string({ error: "search must be text" })
     .trim()

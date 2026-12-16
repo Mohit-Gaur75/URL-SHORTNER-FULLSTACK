@@ -29,6 +29,8 @@ const urlSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
 
+    workspace: { type: mongoose.Schema.Types.ObjectId, ref: "Workspace", default: null, index: true },
+
     originalUrl: { type: String, required: true, trim: true, maxlength: 2048 },
 
     shortCode: { type: String, required: true, unique: true, immutable: true },

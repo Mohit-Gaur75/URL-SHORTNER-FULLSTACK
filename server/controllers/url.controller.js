@@ -2,6 +2,8 @@ const env = require("../config/env");
 const urlService = require("../services/url.service");
 const linkHealthService = require("../services/linkHealth.service");
 const domainService = require("../services/domain.service");
+const workspaceService = require("../services/workspace.service");
+const { AuthenticationError } = require("../utils/errors");
 const { logAudit } = require("../services/audit.service");
 
 const formatShortUrl = (url) =>
@@ -16,6 +18,7 @@ const toUrlResponse = (url) => {
     shortCode: url.shortCode,
     shortUrl: formatShortUrl(url),
     customDomain: url.customDomain ?? null,
+    workspaceId: url.workspace ? String(url.workspace) : null,
     isCustomAlias: url.isCustomAlias,
     status: url.status,
     isArchived: Boolean(url.isArchived),
@@ -44,10 +47,16 @@ const toUrlResponse = (url) => {
 exports.toUrlResponse = toUrlResponse;
 
 exports.createUrl = async (req, res) => {
-  const { originalUrl, customCode, customDomain, expiresAt, tags, maxClicks, expiredRedirectUrl, password, metaTitle, metaDescription, metaImage, targetingRules } = req.validated.body;
+  const { originalUrl, customCode, customDomain, workspaceId, expiresAt, tags, maxClicks, expiredRedirectUrl, password, metaTitle, metaDescription, metaImage, targetingRules } = req.validated.body;
 
   if (customDomain && !req.user) {
-    throw new (require("../utils/errors").AuthenticationError)("Sign in to use a custom domain");
+    throw new AuthenticationError("Sign in to use a custom domain");
+  }
+  if (workspaceId && !req.user) {
+    throw new AuthenticationError("Sign in to create links in a workspace");
+  }
+  if (workspaceId && req.user) {
+    await workspaceService.getWorkspaceWithAccess(req.user, workspaceId, "editor");
   }
   const verifiedDomain = customDomain && req.user
     ? await domainService.assertVerifiedDomainForUser(req.user._id, customDomain)
@@ -61,6 +70,7 @@ exports.createUrl = async (req, res) => {
     originalUrl,
     customCode,
     customDomain: verifiedDomain,
+    workspaceId: workspaceId || null,
     expiresAt,
     tags,
     maxClicks,
@@ -148,6 +158,9 @@ exports.bulkActionUrls = async (req, res) => {
 };
 
 exports.listUrls = async (req, res) => {
+  if (req.validated.query.workspaceId) {
+    await workspaceService.getWorkspaceWithAccess(req.user, req.validated.query.workspaceId, "viewer");
+  }
   const { items, page, limit, total, totalPages } = await urlService.listUrlsFor(req.user, req.validated.query);
   res.json({
     items: items.map(toUrlResponse),
