@@ -19,6 +19,7 @@ const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const AdminPage = lazy(() => import("./pages/AdminPage"));
 const DomainsPage = lazy(() => import("./pages/DomainsPage"));
 const WorkspacesPage = lazy(() => import("./pages/WorkspacesPage"));
+const BillingPage = lazy(() => import("./pages/BillingPage"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
@@ -103,6 +104,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <WorkspacesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/billing"
+            element={
+              <ProtectedRoute>
+                <BillingPage />
               </ProtectedRoute>
             }
           />

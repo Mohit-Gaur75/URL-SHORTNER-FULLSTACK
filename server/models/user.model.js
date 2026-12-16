@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { hashPassword } = require("../utils/password");
+const { PLAN_IDS } = require("../utils/plans");
 
 const ROLES = ["USER", "ADMIN"];
 
@@ -22,6 +23,10 @@ const userSchema = new mongoose.Schema(
     },
    
     role: { type: String, enum: ROLES, default: "USER" },
+    plan: { type: String, enum: PLAN_IDS, default: "free" },
+    billingStatus: { type: String, enum: ["active", "canceled", "past_due"], default: "active" },
+    billingCustomerId: { type: String, default: null },
+    planPeriodEnd: { type: Date, default: null },
     emailVerified: { type: Boolean, default: false },
     emailVerifiedAt: { type: Date, default: null },
     tokenVersion: { type: Number, default: 0 },

@@ -92,6 +92,7 @@ test("creating a link: anonymous, owned, and bad-token cases", async (t) => {
     created.push(doc);
     return { _id: "x1", clicks: 0, status: "active", expiresAt: null, lastClickedAt: null, createdAt: new Date(), updatedAt: new Date(), ...doc };
   });
+  t.mock.method(Url, "countDocuments", async () => 0);
   t.mock.method(User, "findById", async (id) => (id === USER_ID ? { _id: USER_ID, tokenVersion: 0 } : null));
 
   const { server, base } = await listen();

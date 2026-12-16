@@ -13,6 +13,8 @@ const Url = require("../models/url.model");
 const User = require("../models/user.model");
 const ApiKey = require("../models/apiKey.model");
 const Webhook = require("../models/webhook.model");
+const ActionToken = require("../models/actionToken.model");
+const CustomDomain = require("../models/customDomain.model");
 const { _setRedisClientForTesting } = require("../config/redis");
 const linkCache = require("../services/linkCache.service");
 const urlService = require("../services/url.service");
@@ -112,6 +114,7 @@ test("webhook controller logs structured audit events on create, update, delete,
   };
 
   t.mock.method(webhookService, "createWebhook", async () => webhookDoc);
+  t.mock.method(Webhook, "countDocuments", async () => 0);
   t.mock.method(webhookService, "updateWebhook", async () => webhookDoc);
   t.mock.method(webhookService, "deleteWebhook", async () => {});
   t.mock.method(webhookService, "testWebhook", async () => ({
@@ -450,6 +453,16 @@ test("deleteAccount revokes sessions, invalidates cache, soft-deletes links, and
     assert.equal(filter.user, userId);
     webhooksDeleted = true;
   });
+  let actionTokensDeleted = false;
+  let domainsDeleted = false;
+  t.mock.method(ActionToken, "deleteMany", async (filter) => {
+    assert.equal(filter.user, userId);
+    actionTokensDeleted = true;
+  });
+  t.mock.method(CustomDomain, "deleteMany", async (filter) => {
+    assert.equal(filter.user, userId);
+    domainsDeleted = true;
+  });
   t.mock.method(User, "findByIdAndDelete", async (id) => {
     assert.equal(id, userId);
     userDeleted = true;
@@ -461,6 +474,8 @@ test("deleteAccount revokes sessions, invalidates cache, soft-deletes links, and
   assert.equal(urlsSoftDeleted, true);
   assert.equal(apiKeysDeleted, true);
   assert.equal(webhooksDeleted, true);
+  assert.equal(actionTokensDeleted, true);
+  assert.equal(domainsDeleted, true);
   assert.equal(userDeleted, true);
   assert.equal(await mockRedis.get(linkCache.keyFor("userlink1")), null);
 });

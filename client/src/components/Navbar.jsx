@@ -100,6 +100,24 @@ export default function Navbar() {
                 Analytics
               </NavLink>
               <NavLink
+                to="/domains"
+                className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}
+              >
+                Domains
+              </NavLink>
+              <NavLink
+                to="/workspaces"
+                className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}
+              >
+                Teams
+              </NavLink>
+              <NavLink
+                to="/billing"
+                className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}
+              >
+                Billing
+              </NavLink>
+              <NavLink
                 to="/system-status"
                 className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}
               >

@@ -58,6 +58,27 @@ export default function CommandPalette() {
         action: () => navigate("/dashboard"),
       },
       {
+        id: "domains",
+        title: "Custom Branded Domains",
+        category: "Navigation",
+        icon: "🌐",
+        action: () => navigate("/domains"),
+      },
+      {
+        id: "workspaces",
+        title: "Team Workspaces & RBAC",
+        category: "Navigation",
+        icon: "👥",
+        action: () => navigate("/workspaces"),
+      },
+      {
+        id: "billing",
+        title: "Billing & Plan Quotas",
+        category: "Settings",
+        icon: "💳",
+        action: () => navigate("/billing"),
+      },
+      {
         id: "status",
         title: "System Health & Engine Status",
         category: "Navigation",

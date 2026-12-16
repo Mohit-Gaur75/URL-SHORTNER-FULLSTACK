@@ -1,7 +1,9 @@
 const webhookService = require("../services/webhook.service");
+const billingService = require("../services/billing.service");
 const { logAudit } = require("../services/audit.service");
 
 exports.createWebhook = async (req, res) => {
+  await billingService.enforceUserQuota(req.user, "webhooks");
   const { url, description, events } = req.validated.body;
   const webhook = await webhookService.createWebhook({
     userId: req.user._id,

@@ -19,6 +19,7 @@ const describeIndexes = (Model) =>
 
 test("urls: exactly the indexes we decided on", () => {
   assert.deepEqual(describeIndexes(Url), [
+    { keys: { workspace: 1 }, unique: false }, //         shared team workspace listings
     { keys: { shortCode: 1 }, unique: true }, //          the redirect lookup + collision guard
     { keys: { user: 1, createdAt: -1 }, unique: false }, // "my links, newest first"
   ]);

@@ -3,6 +3,7 @@ const urlService = require("../services/url.service");
 const linkHealthService = require("../services/linkHealth.service");
 const domainService = require("../services/domain.service");
 const workspaceService = require("../services/workspace.service");
+const billingService = require("../services/billing.service");
 const { AuthenticationError } = require("../utils/errors");
 const { logAudit } = require("../services/audit.service");
 
@@ -57,6 +58,9 @@ exports.createUrl = async (req, res) => {
   }
   if (workspaceId && req.user) {
     await workspaceService.getWorkspaceWithAccess(req.user, workspaceId, "editor");
+  }
+  if (req.user) {
+    await billingService.enforceUserQuota(req.user, "links");
   }
   const verifiedDomain = customDomain && req.user
     ? await domainService.assertVerifiedDomainForUser(req.user._id, customDomain)
